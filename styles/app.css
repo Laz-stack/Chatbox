@@ -813,6 +813,8 @@ textarea.bp-ta.tall { min-height: 96px; }
 .scn-narr .act { font-style: italic; color: var(--soft); }
 .scn-b { position: relative; padding-left: 14px; }
 .scn-b::before { content: ''; position: absolute; left: 0; top: 0; bottom: 2px; width: 4px; border-radius: 2px; background: var(--c); }
+.no-bars .scn-b::before { display: none; }
+.no-bars .scn-b { padding-left: 0; }
 .scn-b.pass::before { width: 0; background: none; border-left: 2px dashed rgba(236, 236, 236, .55); }
 .scn-tag { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 2px; margin-bottom: 8px; border-radius: 12px; background: var(--c); color: var(--ink); font: 800 13px/1 var(--font); font-style: normal; }
 .scn-tag .bullet { box-shadow: 0 0 0 2px var(--bg); }
@@ -2555,28 +2557,16 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .bw-art .pst-mos { position: absolute; inset: 0; }
 .bw-art .pst-mos .gav { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
 .bw-deck.bw-swap .bw-c { opacity: .2 !important; filter: blur(6px) !important; transition: opacity .14s ease, filter .14s ease !important; }
-.bw-meta { flex: none; text-align: center; padding: 6px 22px 0; min-height: 92px; transition: opacity .17s ease, filter .17s ease, transform .17s ease; }
-.bw-meta.swap { opacity: 0; filter: blur(6px); transform: translateY(6px); }
+.bw-meta { flex: none; text-align: center; padding: 6px 22px 0; min-height: 92px; touch-action: none; transition: opacity .17s ease, filter .17s ease, transform .45s var(--out); }
+.bw-meta.swap { opacity: 0; filter: blur(6px); }
 .bw-name { margin: 0; font: 800 19px/1.12 var(--font); color: var(--white); text-wrap: balance; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .bw-tag { margin: 5px 0 0; font: 500 14px/1.3 var(--font); color: var(--soft); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .bw-last { margin: 7px 0 0; display: flex; align-items: center; justify-content: center; gap: 7px; font: 700 13px/1 var(--font); color: var(--cream); font-variant-numeric: tabular-nums; }
 .bw-last i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.bw-rail { flex: none; height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; }
+.bw-rail { flex: none; touch-action: none; height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; }
 .bw-arr { width: 34px; height: 34px; border-radius: 50%; background: var(--plate); color: var(--white); display: grid; place-items: center; flex: none; position: relative; }
 .bw-arr::after { content: ''; position: absolute; inset: -5px; }
 .bw-arr:disabled { opacity: .35; }
-.bw-strip { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; max-width: 0; opacity: 0; visibility: hidden; padding: 6px 0; scroll-snap-type: x proximity; transition: max-width .45s var(--out), opacity .3s ease, padding .3s ease, visibility 0s .45s; }
-.bw-strip::-webkit-scrollbar { display: none; }
-.bw-rail.show .bw-strip { max-width: 254px; opacity: 1; visibility: visible; padding: 6px; transition-delay: 0s; }
-.bw-th { flex: none; width: 40px; height: 40px; border-radius: 11px; position: relative; opacity: .55; transition: transform .25s var(--out), opacity .25s ease; outline: 2px solid transparent; outline-offset: 2px; scroll-snap-align: center; }
-.bw-th::after { content: ''; position: absolute; inset: -2px; }
-.bw-th[aria-current='true'] { opacity: 1; transform: scale(1.06); outline-color: var(--yellow); }
-.bw-th:focus-visible { outline-color: var(--cream); opacity: 1; }
-.bw-th[aria-current='true']:focus-visible { outline-color: var(--yellow); }
-.bw-thp { display: block; width: 100%; height: 100%; border-radius: inherit; overflow: hidden; background: var(--c); position: relative; }
-.bw-thp img, .bw-thp svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block; pointer-events: none; }
-.bw-thp .pst-mos { position: absolute; inset: 0; }
-.bw-thp .pst-mos .gav { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
 
 .bw-det { position: fixed; inset: 0; z-index: 300; background: var(--bg); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
 .bw-dp { position: relative; flex: 1 0 52dvh; background: var(--c); }
@@ -2597,7 +2587,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .bw-go { flex: 1; height: 54px; border-radius: 999px; background: var(--yellow); color: var(--bg); font: 800 17px/1 var(--font); display: flex; align-items: center; justify-content: center; gap: 8px; }
 .bw-alt { height: 54px; padding: 0 20px; border-radius: 999px; background: var(--plate); color: var(--white); font: 700 15px/1 var(--font); }
 .bw-det :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .bw-meta, .bw-th, .bw-db, .bw-strip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bw-meta, .bw-db, .bw-deck, .bw-grab svg { transition: none; animation: none; } }
 #lnShow { position: sticky; bottom: 0; }
 .bw-arr:disabled { opacity: .35; }
 
@@ -2607,4 +2597,31 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
   .pf-body, .bw { flex: none; }
   .bw-deck { flex: none; height: 300px; min-height: 0; }
   .bw-meta { min-height: 0; padding-bottom: 6px; }
+  .bw-meta, .bw-rail { touch-action: pan-y; } /* the page scrolls here, so a swipe up must scroll it */
 }
+
+/* The fan (Dial): swipe up under the name; the card and the name make room, the pictures sit on a flat baseline above the tab bar */
+.bw { position: relative; --fan-h: 136px; }
+.bw-grab { position: relative; height: 36px; padding: 0 14px; border-radius: 18px; background: var(--plate); color: var(--soft); display: flex; align-items: center; gap: 8px; font: 700 12px/1 var(--font); }
+.bw-grab::after { content: ''; position: absolute; inset: -6px -8px; }
+.bw-grab svg { animation: bwnudge 2.6s ease-in-out infinite; }
+@keyframes bwnudge { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-3px); } 90% { transform: translateY(0); } }
+.bw-deck { transition: transform .5s var(--out); }
+.bw.fan-open .bw-deck { transform: scale(var(--fan-s, .82)); transform-origin: 50% 0; }
+.bw.fan-open .bw-meta { transform: translateY(calc(48px - var(--fan-h))); }
+.bw.fan-open .bw-rail { opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.bw-fan { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fan-h); z-index: 6; touch-action: none; }
+.bw-fan[hidden] { display: none; }
+.bw-fh { z-index: 200; position: absolute; left: 0; right: 0; top: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+.bw-fpos { font: 700 13px/1 var(--font); color: var(--soft); font-variant-numeric: tabular-nums; }
+.bw-fx { position: relative; height: 30px; padding: 0 14px; border-radius: 15px; background: var(--plate); color: var(--white); font: 800 12px/1 var(--font); }
+.bw-fx::after { content: ''; position: absolute; inset: -8px; }
+.bw-frow { position: absolute; left: 50%; bottom: 22px; width: 0; height: 0; }
+.bw-fc { position: absolute; left: -31px; bottom: 0; width: 62px; height: 88px; padding: 0; border-radius: 12px; background: var(--c); box-shadow: 0 0 0 2px #0A0A0A; will-change: transform; opacity: 0; touch-action: none; transform: translate(0, 40px) scale(.5); }
+.bw-fc[hidden] { display: none; }
+.bw-fc.sel { box-shadow: 0 0 0 3px var(--yellow); }
+.bw-fc:focus-visible { outline: 3px solid var(--cream); outline-offset: 4px; }
+.bw-fp { display: block; width: 100%; height: 100%; border-radius: inherit; overflow: hidden; position: relative; }
+.bw-fp img, .bw-fp svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block; pointer-events: none; -webkit-user-drag: none; }
+.bw-fp .pst-mos { position: absolute; inset: 0; }
+.bw-fp .pst-mos .gav { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; }

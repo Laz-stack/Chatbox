@@ -1,5 +1,6 @@
-// Platform: one big card at a time (owner picks v49 Gallery and the Poster layout). Swipe to move, it loops,
-// the small pictures appear between the two arrows after a swipe and tuck away again; tap the card to open the character.
+// Platform: one big card at a time (owner picks v49: Gallery, Poster layout, and the fan "C Dial").
+// Swipe the card to move (it loops). Swipe up under the name and a fan of small pictures pops up; swipe it
+// sideways to run through the characters fast, tap one to land on it, swipe down to close. Tap the card to open the character.
 // Only three cards exist in the page at once: the one shown and its two neighbours.
 import { esc } from '../util.js';
 import { registerOverlay } from '../ui.js';
@@ -9,6 +10,8 @@ import { small } from '../thumbs.js';
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mod = (i, n) => ((i % n) + n) % n;
 const count = (n) => (n ? `${n} chat${n === 1 ? '' : 's'}` : 'No chats yet');
+const FAN_MIN = 4; // below this the arrows are enough
+const TOKEN = Math.random().toString(36).slice(2); // marks the history entry this page load pushed for its fan
 
 // The picture of a card: its own, or the built-in face / initial / group mosaic the entry supplies.
 const art = (it) => (it.img ? `<img src="${esc(it.img)}" alt="" decoding="async" draggable="false">` : it.fallback);
@@ -16,13 +19,14 @@ const thumb = (it) => (it.img ? `<img src="${esc(small(it.img, 120))}" alt="" de
 
 export function browseHTML(items, label) {
   if (!items.length) return '';
-  const one = items.length < 2;
+  const n = items.length;
   return `<section class="bw" aria-roledescription="carousel" aria-label="Browse characters">
     <div class="bw-deck" id="bwDeck" role="group" aria-label="Characters">${[-1, 0, 1].map((s) => `<div class="bw-c" data-slot="${s}"></div>`).join('')}</div>
-    <div class="bw-meta" id="bwMeta"></div>
-    ${one ? '' : `<div class="bw-rail" id="bwRail"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character">${icon('back', 18)}</button><div class="bw-strip" id="bwStrip" role="group" aria-label="All characters, scroll to pick">${items.map((it, i) => `<button type="button" class="bw-th" data-i="${i}" tabindex="-1" aria-label="${esc(it.name)}" style="--c:${it.color}"><span class="bw-thp">${thumb(it)}</span></button>`).join('')}</div><button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"><span style="display:grid;transform:scaleX(-1)">${icon('back', 18)}</span></button></div>`}
+    <div class="bw-meta" id="bwMeta"><h3 class="bw-name" id="bwName"></h3><p class="bw-tag" id="bwTag"></p><p class="bw-last"><i aria-hidden="true" id="bwDot"></i><span id="bwLast"></span></p></div>
+    ${n < 2 ? '' : `<div class="bw-rail" id="bwRail"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character">${icon('back', 18)}</button>${n >= FAN_MIN ? `<button type="button" class="bw-grab press" id="bwGrab" aria-haspopup="listbox" aria-expanded="false" aria-label="Open all ${n} characters"><svg width="14" height="9" viewBox="0 0 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 7.5L7 2l5.5 5.5"/></svg><span>${n} characters</span></button>` : ''}<button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"><span style="display:grid;transform:scaleX(-1)">${icon('back', 18)}</span></button></div>`}
+    ${n >= FAN_MIN ? `<div class="bw-fan" id="bwFan" hidden><div class="bw-fh"><span class="bw-fpos" id="bwFpos" aria-hidden="true"></span><button type="button" class="bw-fx press" id="bwFx">Close</button></div><div class="bw-frow" id="bwFrow" role="listbox" aria-label="All characters" aria-orientation="horizontal"></div></div>` : ''}
     <p class="vh" id="bwLive" aria-live="polite" aria-atomic="true"></p>
-    <p class="vh">${label ? `Sorted: ${esc(label)}` : ""}</p></section>`;
+    <p class="vh">${label ? `Sorted: ${esc(label)}` : ''}</p></section>`;
 }
 
 export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, start = 0 } = {}) {
@@ -30,33 +34,55 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   if (!sec || !items.length) return () => {};
   const n = items.length;
   const deck = sec.querySelector('#bwDeck');
-  const meta = sec.querySelector('#bwMeta');
-  const strip = sec.querySelector('#bwStrip');
   const rail = sec.querySelector('#bwRail');
+  const fan = sec.querySelector('#bwFan');
+  const frow = sec.querySelector('#bwFrow');
   const live = sec.querySelector('#bwLive');
   const slots = [...deck.children];
-  const ths = strip ? [...strip.children] : [];
   let idx = mod(start, n);
   let off = 0; // finger offset in px, from -step to +step
   let settling = false;
-  let timer = 0, finishT = 0, jumpT = 0, scrubT = 0;
+  let finishT = 0, liveT = 0, swapT = 0, closeT = 0;
   let dead = false;
-  // The neighbours sit close behind the card (they are smaller), so a blurred sliver of each shows at the sides.
   const step = () => Math.round((deck.querySelector('.bw-c')?.offsetWidth || 276) * 0.935 + 12);
   const itemAt = (slot) => items[mod(idx + slot, n)];
 
-  // Re-deal the three cards. A focused card stays focused (the keyboard keeps working).
+  // ---------- the big card ----------
+  const tpl = new Map(); // index -> a ready-made picture node (parsed once, cloned per use)
+  const artNode = (i) => {
+    let t = tpl.get(i);
+    if (!t) {
+      t = document.createElement('span');
+      t.className = 'bw-art';
+      t.innerHTML = art(items[i]);
+      tpl.set(i, t);
+      if (tpl.size > 9) tpl.delete(tpl.keys().next().value);
+    }
+    return t.cloneNode(true);
+  };
   const fill = () => {
     const had = deck.contains(document.activeElement);
     slots.forEach((el) => {
       const slot = +el.dataset.slot;
-      const it = itemAt(slot);
+      const i = mod(idx + slot, n);
+      const key = `${i}:${slot === 0 ? 'c' : 'n'}`;
+      if (el.dataset.k === key) return;
+      el.dataset.k = key;
+      const it = items[i];
       el.style.setProperty('--c', it.color);
       el.hidden = n === 1 && slot !== 0;
-      el.innerHTML =
-        slot === 0
-          ? `<button type="button" class="bw-open" aria-label="Open ${esc(it.name)}"><span class="bw-art">${art(it)}</span></button>`
-          : `<span class="bw-art" aria-hidden="true">${art(it)}</span>`;
+      const a = artNode(i);
+      if (slot === 0) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'bw-open';
+        btn.setAttribute('aria-label', `Open ${it.name}`);
+        btn.appendChild(a);
+        el.replaceChildren(btn);
+      } else {
+        a.setAttribute('aria-hidden', 'true');
+        el.replaceChildren(a);
+      }
     });
     if (had) deck.querySelector('.bw-open')?.focus({ preventScroll: true });
   };
@@ -67,116 +93,81 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       const rel = slot + off / w;
       const a = Math.min(1, Math.abs(rel));
       el.style.transition = animate && !reduce() ? 'transform .5s cubic-bezier(.16,1,.3,1), filter .5s ease, opacity .5s ease' : 'none';
-      el.style.transform = `translateX(${rel * w}px) scale(${1 - a * 0.14})`;
+      el.style.transform = `translateX(${rel * w}px) scale(${1 - a * 0.13})`;
       el.style.filter = reduce() || a < 0.02 ? 'none' : `blur(${(a * 6).toFixed(1)}px)`;
       el.style.opacity = String(1 - Math.min(1, a) * 0.35);
       el.style.zIndex = String(10 - Math.round(Math.abs(rel) * 2));
       el.style.pointerEvents = Math.abs(rel) < 0.5 ? 'auto' : 'none';
     });
   };
-  const text = (swap) => {
+  const meta = { name: sec.querySelector('#bwName'), tag: sec.querySelector('#bwTag'), last: sec.querySelector('#bwLast'), dot: sec.querySelector('#bwDot'), el: sec.querySelector('#bwMeta') };
+  const setMeta = (swap) => {
     const it = items[idx];
     const set = () => {
       if (dead) return;
-      meta.innerHTML = `<h3 class="bw-name">${esc(it.name)}</h3><p class="bw-tag">${esc(it.tagline)}</p><p class="bw-last"><i aria-hidden="true" style="background:${it.color}"></i>${count(it.n)} · ${esc(it.when)}</p>`;
-      live.textContent = `${it.name}, ${idx + 1} of ${n}`;
-      meta.classList.remove('swap');
+      meta.name.textContent = it.name;
+      meta.tag.textContent = it.tagline;
+      meta.last.textContent = `${count(it.n)} · ${it.when}`;
+      meta.dot.style.background = it.color;
+      meta.el.classList.remove('swap');
     };
-    clearTimeout(timer);
+    clearTimeout(swapT);
     if (swap && !reduce()) {
-      meta.classList.add('swap');
-      timer = setTimeout(set, 170);
+      meta.el.classList.add('swap');
+      swapT = setTimeout(set, 170);
     } else set();
-    ths.forEach((t, i) => {
-      t.setAttribute('aria-current', String(i === idx));
-      t.tabIndex = i === idx ? 0 : -1;
-    });
-    onMove?.(it);
   };
-  let progScroll = 0;
-  let userScrolling = false;
-  let letGo = 0;
-  let disarmIfArmed = () => {};
-  let hideT = 0;
-  // The small pictures show while you are moving through the cards, then tuck away.
-  const hide = () => {
-    if (dead || !rail) return;
-    if (userScrolling || strip.contains(document.activeElement)) {
-      hideT = setTimeout(hide, 1200);
+  // Screen readers hear the name once it settles, not every card that flies past.
+  const announce = () => {
+    clearTimeout(liveT);
+    if (fan && fan.contains(document.activeElement) && fopen) return; // the focused option already says it
+    liveT = setTimeout(() => !dead && (live.textContent = `${items[idx].name}, ${idx + 1} of ${n}`), 350);
+  };
+  let stale = false; // the three big cards are redrawn once the fan settles, not on every card that flies past
+  const setIdx = (i, swap, lazy) => {
+    i = mod(i, n);
+    if (i === idx && !stale) return;
+    if (i !== idx) {
+      idx = i;
+      setMeta(swap);
+      announce();
+      onMove?.(items[idx]);
+    }
+    off = 0;
+    if (lazy) {
+      stale = true;
       return;
     }
-    rail.classList.remove('show');
-  };
-  const reveal = (centre = true) => {
-    if (!rail) return;
-    rail.classList.add('show');
-    clearTimeout(hideT);
-    hideT = setTimeout(hide, 2800);
-    if (!centre) return; // a finger is on the row: do not pull it back
-    setTimeout(() => !dead && !userScrolling && centreThumb(true), reduce() ? 0 : 60);
-    setTimeout(() => !dead && !userScrolling && centreThumb(true), reduce() ? 0 : 480);
-  };
-  const centreThumb = (force) => {
-    if (!strip || (userScrolling && !force)) return;
-    const t = ths[idx];
-    progScroll = Date.now();
-    strip.scrollTo({ left: t.offsetLeft - strip.clientWidth / 2 + t.offsetWidth / 2, behavior: reduce() ? 'auto' : 'smooth' });
+    stale = false;
+    fill();
+    place(false);
   };
 
   // Move by d cards (looped): slide, then re-deal the three cards and put them back at rest.
   const go = (d) => {
-    if (n < 2 || settling) return;
+    if (n < 2 || settling || fopen) return;
     if (!d) {
       off = 0;
       place(true);
       return;
     }
     settling = true;
-    reveal();
     off = -d * step();
     place(true);
     const finish = () => {
       if (dead) return;
-      idx = mod(idx + d, n);
-      off = 0;
-      fill();
-      place(false);
-      text(true);
-      centreThumb();
+      setIdx(idx + d, true);
+      f = idx;
       settling = false;
     };
     if (reduce()) finish();
     else finishT = setTimeout(finish, 480);
   };
-  // Jump to a card from the small pictures: no long slide, just a soft swap.
-  const jump = (i) => {
-    i = mod(i, n);
-    if (i === idx || settling) return;
-    const d = i - idx;
-    if (Math.abs(d) === 1 || Math.abs(d) === n - 1) return go(Math.abs(d) === 1 ? Math.sign(d) : -Math.sign(d));
-    settling = true;
-    reveal();
-    idx = i;
-    off = 0;
-    deck.classList.add('bw-swap');
-    text(true);
-    centreThumb(true);
-    jumpT = setTimeout(
-      () => {
-        if (dead) return;
-        fill();
-        place(false);
-        deck.classList.remove('bw-swap');
-        settling = false;
-      },
-      reduce() ? 0 : 140,
-    );
-  };
 
-  // Dragging the card. A cancelled gesture (the browser took the touch) only snaps back; it never opens anything.
+  // ---------- dragging the card ----------
   let x0 = 0, y0 = 0, pid = null, moved = false, t0 = 0;
   deck.addEventListener('pointerdown', (e) => {
-    if (e.button || n < 2 || settling) return;
+    if (e.button || n < 2 || settling || fopen) return;
     pid = e.pointerId;
     x0 = e.clientX;
     y0 = e.clientY;
@@ -194,7 +185,6 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       }
       moved = true;
       deck.setPointerCapture(pid);
-      reveal();
     }
     off = Math.max(-step(), Math.min(step(), dx));
     place(false);
@@ -210,7 +200,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   };
   deck.addEventListener('pointerup', (e) => release(e, false));
   deck.addEventListener('pointercancel', (e) => release(e, true));
-  // A drag must not count as a tap on the picture.
+  // A drag must not count as a tap on the picture; with the fan open a tap on the card just closes the fan.
   deck.addEventListener(
     'click',
     (e) => {
@@ -218,6 +208,12 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
         e.stopPropagation();
         e.preventDefault();
         moved = false;
+        return;
+      }
+      if (fopen) {
+        e.stopPropagation();
+        e.preventDefault();
+        closeFan(true);
         return;
       }
       const b = e.target.closest('.bw-open');
@@ -229,81 +225,342 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
 
   sec.querySelector('#bwPrev')?.addEventListener('click', () => go(-1));
   sec.querySelector('#bwNext')?.addEventListener('click', () => go(1));
-  rail?.addEventListener('focusin', reveal);
+
+  // ---------- the fan (Dial) ----------
+  let fopen = false;
+  let f = idx; // position in cards, can be fractional while you drag
+  let fanAnim = 0, coastRaf = 0;
+  let pushed = false, unreg = () => {};
+  const PER = 48; // px of finger travel per card
+  const VIS = 5; // cards shown each side
+  const fcs = new Map(); // index -> element, made when first needed
+  const fpos = sec.querySelector('#bwFpos');
+  const fcFor = (i) => {
+    let el = fcs.get(i);
+    if (!el) {
+      const it = items[i];
+      el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'bw-fc';
+      el.setAttribute('role', 'option');
+      el.tabIndex = -1;
+      el.setAttribute('aria-label', it.name);
+      el.setAttribute('aria-posinset', String(i + 1));
+      el.setAttribute('aria-setsize', String(n));
+      el.dataset.i = i;
+      el.style.setProperty('--c', it.color);
+      el.innerHTML = `<span class="bw-fp">${thumb(it)}</span>`;
+      frow.appendChild(el);
+      fcs.set(i, el);
+    }
+    return el;
+  };
+  let fast = false;
+  const layoutFan = (stagger) => {
+    const cur = mod(Math.round(f), n);
+    const shown = new Set();
+    for (let j = -VIS - 1; j <= VIS + 1; j++) {
+      const i = mod(Math.round(f) + j, n);
+      if (shown.has(i)) continue; // short lists: each picture once
+      shown.add(i);
+      const k = mod(i - f + n / 2, n) - n / 2;
+      if (Math.abs(k) > VIS + 0.5) continue;
+      const el = fcFor(i);
+      const ak = Math.abs(k), sg = Math.sign(k);
+      const x = k * PER + sg * Math.min(ak, 1) * 10;
+      const y = Math.min(12, 0.45 * k * k) - 18 * Math.max(0, 1 - ak);
+      const rot = Math.max(-8, Math.min(8, k * 2));
+      const sc = 1.2 - Math.min(ak, 4) * 0.045;
+      el.hidden = false;
+      el.style.transition = stagger && !reduce() ? `transform .5s cubic-bezier(.34,1.3,.64,1) ${Math.round(ak * 26)}ms, opacity .25s ease ${Math.round(ak * 26)}ms` : 'none';
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+      el.style.opacity = String(Math.max(0, Math.min(1, VIS + 0.6 - ak)));
+      el.style.zIndex = String(100 - Math.round(ak * 10));
+      const sel = i === cur;
+      el.classList.toggle('sel', sel && !fast);
+      el.setAttribute('aria-selected', String(sel));
+      el.tabIndex = sel ? 0 : -1;
+      el.style.pointerEvents = 'auto';
+    }
+    fcs.forEach((el, i) => {
+      if (!shown.has(i) || Math.abs(mod(i - f + n / 2, n) - n / 2) > VIS + 0.5) el.hidden = true;
+    });
+    fpos.textContent = `${cur + 1} / ${n}`;
+  };
+  const scrubTo = () => setIdx(Math.round(f), false, fast);
+  const stopMotion = () => {
+    cancelAnimationFrame(fanAnim);
+    cancelAnimationFrame(coastRaf);
+  };
+  const tween = (target, ms, done) => {
+    stopMotion();
+    const f0 = f, t0 = performance.now();
+    if (reduce() || ms <= 0) {
+      f = target;
+      scrubTo();
+      layoutFan(false);
+      done?.();
+      return;
+    }
+    const tick = (now) => {
+      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+      f = f0 + (target - f0) * e;
+      scrubTo();
+      layoutFan(false);
+      if (p < 1) fanAnim = requestAnimationFrame(tick);
+      else done?.();
+    };
+    fanAnim = requestAnimationFrame(tick);
+  };
+  // Friction-based inertia: it keeps the speed of the finger, slows down, then settles on a card.
+  const coast = (v) => {
+    stopMotion();
+    if (reduce()) return tween(Math.round(f + v * 150), 0);
+    const f0 = f;
+    let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(34, now - last);
+      last = now;
+      f += v * dt;
+      v *= Math.pow(0.95, dt / 16.7);
+      if (Math.abs(f - f0) > 14) v = 0; // never runs away on a long list
+      fast = Math.abs(v) > 0.012;
+      scrubTo();
+      layoutFan(false);
+      if (Math.abs(v) > 0.0008) coastRaf = requestAnimationFrame(tick);
+      else {
+        fast = false;
+        tween(Math.round(f), 160);
+      }
+    };
+    coastRaf = requestAnimationFrame(tick);
+  };
+
+  const gripGuard = (x) => x < 24 || x > innerWidth - 24; // leave the screen edges to the system back gesture
+  function openFan() {
+    if (fopen || n < FAN_MIN || settling) return;
+    fopen = true;
+    f = idx;
+    clearTimeout(closeT);
+    fan.hidden = false;
+    const H = deck.clientHeight || 400;
+    sec.style.setProperty('--fan-s', String(Math.max(0.6, Math.min(0.9, (H - 92) / H)).toFixed(3)));
+    sec.classList.add('fan-open');
+    rail?.setAttribute('inert', '');
+    layoutFan(false);
+    fcs.forEach((el) => {
+      el.style.transition = 'none';
+      el.style.opacity = '0';
+      el.style.transform = 'translate(0, 40px) scale(.5)';
+    });
+    void fan.offsetWidth; // start the pop from the stacked pose
+    requestAnimationFrame(() => !dead && fopen && layoutFan(true));
+    unreg = registerOverlay(() => closeFan(false, true)); // the screen changed underneath
+    document.addEventListener('keydown', onDocKey);
+    addEventListener('resize', onResize);
+    sec.querySelector('#bwGrab')?.setAttribute('aria-expanded', 'true');
+    if (pageScrolls()) fan.scrollIntoView({ block: 'end' });
+    try {
+      history.pushState({ bwFan: TOKEN }, '', location.href); // the back button closes the fan first
+      pushed = true;
+    } catch {}
+    setTimeout(() => fopen && fan.querySelector('.bw-fc.sel')?.focus({ preventScroll: true }), 80);
+  }
+  function closeFan(refocus, instant) {
+    if (!fopen) return;
+    fopen = false;
+    stopMotion();
+    clearTimeout(closeT);
+    fast = false;
+    unreg();
+    unreg = () => {};
+    document.removeEventListener('keydown', onDocKey);
+    removeEventListener('resize', onResize);
+    sec.querySelector('#bwGrab')?.setAttribute('aria-expanded', 'false');
+    if (pushed) {
+      pushed = false;
+      if (history.state?.bwFan === TOKEN) {
+        popping = true;
+        history.back();
+      }
+    }
+    sec.classList.remove('fan-open');
+    rail?.removeAttribute('inert');
+    fcs.forEach((el) => {
+      el.style.transition = reduce() || instant ? 'none' : 'transform .3s var(--out), opacity .2s ease';
+      el.style.opacity = '0';
+      el.style.transform = 'translate(0, 40px) scale(.5)';
+    });
+    f = idx;
+    const done = () => {
+      if (!fopen) fan.hidden = true;
+    };
+    if (reduce() || instant) done();
+    else closeT = setTimeout(done, 320);
+    if (refocus) sec.querySelector('#bwGrab')?.focus({ preventScroll: true });
+  }
+  let popping = false;
+  const pageScrolls = () => document.scrollingElement.scrollHeight > innerHeight + 4; // short screens: the page scrolls
+  const onDocKey = (e) => e.key === 'Escape' && fopen && (e.preventDefault(), closeFan(true));
+  const onResize = () => fopen && closeFan(false);
+  const onPop = () => {
+    if (popping) {
+      popping = false;
+      return;
+    }
+    if (fopen) {
+      pushed = false;
+      closeFan(true);
+    }
+  };
+  addEventListener('popstate', onPop);
+  if (history.state?.bwFan) {
+    try {
+      if (history.state.bwFan === TOKEN) history.back(); // came back onto our own old fan entry: step over it
+      else history.replaceState(null, '', location.href); // left over from before a reload
+    } catch {}
+  }
+
+  if (fan) {
+    sec.querySelector('#bwGrab')?.addEventListener('click', () => (justSwiped ? 0 : openFan()));
+    sec.querySelector('#bwFx')?.addEventListener('click', () => closeFan(true));
+    // Opening: swipe up on the name or the bar under it.
+    let ux = 0, uy = 0, upid = null, justSwiped = false;
+    const zone = [sec.querySelector('#bwMeta'), rail].filter(Boolean);
+    zone.forEach((z) => {
+      z.addEventListener('pointerdown', (e) => {
+        if (e.button || fopen || settling) return;
+        upid = e.pointerId;
+        ux = e.clientX;
+        uy = e.clientY;
+      });
+      z.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== upid || fopen || pageScrolls()) return;
+        const dy = e.clientY - uy, dx = e.clientX - ux;
+        if (dy <= -24 && -dy > Math.abs(dx) * 1.5) {
+          upid = null;
+          justSwiped = true;
+          setTimeout(() => (justSwiped = false), 350);
+          openFan();
+        }
+      });
+      const end = (e) => e.pointerId === upid && (upid = null);
+      z.addEventListener('pointerup', end);
+      z.addEventListener('pointercancel', end);
+    });
+    // Using the fan: sideways scrolls (and keeps its speed when you let go), down closes, a tap on a picture lands on it.
+    let handled = false; // the pointer already dealt with this tap
+    const land = (i) => {
+      const k = mod(i - f + n / 2, n) - n / 2;
+      tween(f + k, 300, () => (closeT = setTimeout(() => closeFan(true), reduce() ? 0 : 140)));
+    };
+    frow.addEventListener('click', (e) => {
+      // a screen reader or switch activating a picture sends only a click
+      if (handled) return;
+      const el = e.target.closest('.bw-fc');
+      if (el) land(+el.dataset.i);
+    });
+    let fid = null, fx0 = 0, fy0 = 0, ff0 = 0, fmoved = false, flastX = 0, flastT = 0, fv = 0;
+    fan.addEventListener('pointerdown', (e) => {
+      if (!fopen || e.button || e.target.closest('#bwFx') || fid !== null) return;
+      if (gripGuard(e.clientX)) return;
+      fid = e.pointerId;
+      fx0 = flastX = e.clientX;
+      fy0 = e.clientY;
+      ff0 = f;
+      fmoved = false;
+      fv = 0;
+      flastT = performance.now();
+      stopMotion();
+      clearTimeout(closeT);
+    });
+    fan.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== fid) return;
+      const dx = e.clientX - fx0;
+      if (!fmoved) {
+        if (Math.hypot(dx, e.clientY - fy0) < 8) return;
+        fmoved = true;
+        fan.setPointerCapture(fid);
+      }
+      const now = performance.now();
+      fv = fv * 0.6 + ((-(e.clientX - flastX) / PER) / Math.max(1, now - flastT)) * 0.4;
+      flastX = e.clientX;
+      flastT = now;
+      f = ff0 - dx / PER;
+      fast = Math.abs(fv) > 0.012;
+      scrubTo();
+      layoutFan(false);
+    });
+    const fend = (e, cancelled) => {
+      if (e.pointerId !== fid) return;
+      fid = null;
+      if (cancelled && !fmoved) return;
+      handled = true;
+      setTimeout(() => (handled = false), 400);
+      const dy = e.clientY - fy0, dx = e.clientX - fx0;
+      fast = false;
+      if (!fmoved) {
+        const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.bw-fc');
+        if (el) {
+          land(+el.dataset.i);
+        } else if (!e.target.closest('.bw-fh')) closeFan(true);
+        return;
+      }
+      if (cancelled) return tween(Math.round(f), 160);
+      if (dy > 50 && Math.abs(dx) < 50) return closeFan(true);
+      if (performance.now() - flastT > 80) fv = 0; // a finger held still has no speed
+      coast(fv);
+    };
+    fan.addEventListener('pointerup', (e) => fend(e, false));
+    fan.addEventListener('pointercancel', (e) => fend(e, true));
+    // Keyboard and switch access: the fan is a list box.
+    fan.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeFan(true);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        tween(Math.round(f) + (e.key === 'ArrowRight' ? 1 : -1), 200, () => fan.querySelector('.bw-fc.sel')?.focus({ preventScroll: true }));
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target.closest('#bwFx')) return;
+        e.preventDefault();
+        closeFan(true);
+      }
+    });
+    sec.querySelector('#bwGrab')?.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        openFan();
+      }
+    });
+  }
+  // The meta box moves with the fan: a tap on it while the fan is open closes the fan.
+  meta.el.addEventListener('click', () => fopen && closeFan(true));
+
+  // Arrow keys step the card (only from the card or the arrows, never from a text field)
   sec.addEventListener('keydown', (e) => {
-    if (e.target.closest('input, textarea') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (fopen || e.target.closest('input, textarea') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'ArrowRight') (e.preventDefault(), go(1));
     else if (e.key === 'ArrowLeft') (e.preventDefault(), go(-1));
   });
 
-  // The small pictures: tap one to jump; scrolling the row and letting go picks the one in the middle.
-  if (strip) {
-    strip.addEventListener('click', (e) => {
-      const b = e.target.closest('.bw-th');
-      if (b) jump(+b.dataset.i);
-    });
-    strip.addEventListener('keydown', (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const to = mod(idx + d, n);
-      jump(to);
-      setTimeout(() => ths[to]?.focus({ preventScroll: true }), 0);
-    });
-    const arm = () => {
-      userScrolling = true;
-      reveal(false);
-      clearTimeout(letGo);
-      letGo = setTimeout(() => (userScrolling = false), 4000); // never stuck: a wheel or a drag that ends elsewhere
-    };
-    const disarm = () => {
-      clearTimeout(letGo);
-      letGo = setTimeout(() => (userScrolling = false), 1500); // no scroll followed the touch: stop waiting
-    };
-    strip.addEventListener('pointerdown', arm);
-    strip.addEventListener('touchstart', arm, { passive: true });
-    strip.addEventListener('wheel', () => (arm(), disarm()), { passive: true });
-    disarmIfArmed = () => userScrolling && disarm();
-    addEventListener('pointerup', disarmIfArmed, true);
-    addEventListener('pointercancel', disarmIfArmed, true);
-    ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach((ev) => strip.addEventListener(ev, disarm, { passive: true }));
-    const commit = () => {
-      const mid = strip.scrollLeft + strip.clientWidth / 2;
-      let best = idx, bd = Infinity;
-      ths.forEach((t, i) => {
-        const d = Math.abs(t.offsetLeft + t.offsetWidth / 2 - mid);
-        if (d < bd) (bd = d), (best = i);
-      });
-      userScrolling = false;
-      if (best !== idx) jump(best);
-    };
-    strip.addEventListener(
-      'scroll',
-      () => {
-        if (!userScrolling) return; // only a finger on the row moves the card; our own centring and the row collapsing do not
-        clearTimeout(scrubT);
-        scrubT = setTimeout(commit, 160);
-      },
-      { passive: true },
-    );
-  }
-
   fill();
   place(false);
-  text(false);
-  if (strip) {
-    requestAnimationFrame(() => {
-      const t = ths[idx];
-      strip.scrollLeft = t.offsetLeft - strip.clientWidth / 2 + t.offsetWidth / 2;
-    });
-  }
+  setMeta(false);
+  announce();
+  if (n >= FAN_MIN) (window.requestIdleCallback || ((fn) => setTimeout(fn, 600)))(() => items.forEach((it) => it.img && small(it.img, 120)));
   return () => {
     dead = true;
-    [timer, finishT, jumpT, scrubT, hideT, letGo].forEach(clearTimeout);
-    removeEventListener('pointerup', disarmIfArmed, true);
-    removeEventListener('pointercancel', disarmIfArmed, true);
+    stopMotion();
+    [finishT, liveT, swapT, closeT].forEach(clearTimeout);
+    removeEventListener('popstate', onPop);
+    if (fopen) {
+      fopen = false;
+      unreg();
+      if (pushed && history.state?.bwFan === TOKEN) history.back();
+    }
   };
 }
 

@@ -148,7 +148,7 @@ export const TEX_STRENGTH = [0, 0.3, 0.45, 0.6, 0.78, 0.95];
 // Blend a colour toward the page, so text on a softer page is softer too.
 const mixHex = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * k + parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('');
 
-export const DEFAULT_TEXT = { mk: DEFAULT_MK, autoMark: true, tex: 'none', str: 2, upright: false, lh: 3, bold: 0, page: 'original', choices: true, names: true, tags: true, marker: true, side: 'normal', size: 3, font: 'archivo', dialogue: 'white', narration: 'soft', bubble: 'cream', me: 'yellow', layout: 'bubbles', width: 'wide', align: 'left', track: 'normal', para: 'normal' };
+export const DEFAULT_TEXT = { mk: DEFAULT_MK, autoMark: true, tex: 'none', str: 2, upright: false, lh: 3, bold: 0, page: 'original', choices: true, names: true, tags: true, bars: true, marker: true, side: 'normal', size: 3, font: 'archivo', dialogue: 'white', narration: 'soft', bubble: 'cream', me: 'yellow', layout: 'bubbles', width: 'wide', align: 'left', track: 'normal', para: 'normal' };
 export function textPrefs() {
   const t = { ...DEFAULT_TEXT, ...(S.settings.text || {}) };
   // Older settings used words; they become the nearest numbers.
@@ -190,6 +190,7 @@ export function applyText(t = textPrefs()) {
   r.setProperty('--read-ws', w);
   r.setProperty('--read-lh', LH_STEPS[t.lh - 1] || 1.6);
   document.documentElement.classList.toggle('narr-upright', !!t.upright);
+  document.documentElement.classList.toggle('no-bars', t.bars === false); // the line beside each speaker's lines
   r.setProperty('--dlg-dark', (DIALOGUE[t.dialogue] || DIALOGUE.white).dark);
   const bub = BUBBLES[t.bubble] || BUBBLES.cream;
   const me = MY_BUBBLES[t.me] || MY_BUBBLES.yellow;
