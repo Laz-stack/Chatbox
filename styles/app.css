@@ -60,9 +60,9 @@ input, textarea { caret-color: var(--yellow); }
   body { background: #000 radial-gradient(1200px 600px at 50% -10%, #141414, #000 70%); }
   .app { box-shadow: 0 0 0 1px var(--hair), 0 40px 120px rgba(0, 0, 0, .6); }
 }
-.screen { position: relative; min-height: 100dvh; padding: calc(18px + var(--safe-t)) 16px calc(140px + var(--safe-b)); }
+.screen { position: relative; min-height: 100dvh; padding: calc(18px + var(--safe-t)) 16px calc(96px + var(--safe-b)); }
 .screen.no-tab { padding-bottom: calc(110px + var(--safe-b)); }
-.screen:has(.sticky-cta) { padding-bottom: calc(140px + var(--safe-b)); }
+.screen:has(.sticky-cta) { padding-bottom: calc(140px + var(--safe-b)); } /* keeps its own room: the button floats above the content */
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .spacer { height: 16px; }
 
@@ -177,26 +177,26 @@ a.pill::after, button.pill::after { content: ''; position: absolute; inset: -4px
 .row-end { font: 800 15px/1 var(--font); color: var(--cream); }
 
 /* ---------- route-line tab bar ---------- */
-.tabfade { position: fixed; left: 50%; bottom: 0; width: min(520px, 100%); transform: translateX(-50%); height: calc(150px + var(--safe-b)); pointer-events: none; background: linear-gradient(180deg, rgba(10, 10, 10, 0), rgba(10, 10, 10, .9) 30%, var(--bg) 46%); z-index: 30; }
-.tabbar { position: fixed; left: 50%; bottom: calc(12px + var(--safe-b)); width: min(470px, calc(100% - 12px)); transform: translateX(-50%); height: 80px; display: flex; align-items: flex-start; z-index: 31; }
+.tabfade { position: fixed; left: 50%; bottom: 0; width: min(520px, 100%); transform: translateX(-50%); height: calc(104px + var(--safe-b)); pointer-events: none; background: linear-gradient(180deg, rgba(10, 10, 10, 0), rgba(10, 10, 10, .9) 30%, var(--bg) 46%); z-index: 30; }
+.tabbar { position: fixed; left: 50%; bottom: calc(4px + var(--safe-b)); width: min(470px, calc(100% - 12px)); transform: translateX(-50%); height: 56px; display: flex; align-items: flex-start; z-index: 31; }
 /* Named only between two tab screens (set from main.js), so it stays put there; elsewhere it leaves with the screen. */
 html.vt-tabs .tabbar { view-transition-name: tabbar; }
 html.vt-tabs .tabbar .here { view-transition-name: tab-here; }
 html.vt-tabs .tabbar .stop-new .stop { view-transition-name: tab-new; }
 /* The line runs between the first and last stop centres (each stop is centred in a fifth). */
-.tabbar::before { content: ''; position: absolute; left: 10%; right: 10%; top: 21px; height: 5px; border-radius: 3px; background: var(--cream); }
-.stop-link { position: relative; flex: 1; min-height: 72px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; color: var(--white); font: 800 12px/1 var(--font); letter-spacing: -.005em; background: none; border: 0; padding: 0; cursor: pointer; }
+.tabbar::before { content: ''; position: absolute; left: 10%; right: 10%; top: 16px; height: 4px; border-radius: 2px; background: var(--cream); }
+.stop-link { position: relative; flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--white); font: 800 11px/1 var(--font); letter-spacing: -.005em; background: none; border: 0; padding: 0; cursor: pointer; }
 .stop-link.press:active { transform: none; }
-.stop { position: relative; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; flex: none; transition: transform .2s var(--out); }
+.stop { position: relative; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; flex: none; transition: transform .2s var(--out); }
 .stop-link:active .stop { transform: scale(.9); }
 /* A plain station: a cream dot cut out of the line by a ring of the background. */
-.stop::before { content: ''; width: 20px; height: 20px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 5px var(--bg); }
+.stop::before { content: ''; width: 15px; height: 15px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 4px var(--bg); }
 /* You are here: yellow ring with a soft halo. */
-.stop .here { position: absolute; inset: 7px; border-radius: 50%; border: 7px solid var(--yellow); background: var(--bg); box-shadow: 0 0 0 4px var(--bg), 0 0 0 10px rgba(253, 205, 21, .18); }
+.stop .here { position: absolute; inset: 5px; border-radius: 50%; border: 5px solid var(--yellow); background: var(--bg); box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px rgba(253, 205, 21, .18); }
 .stop-link[aria-current='page'] { color: var(--yellow); }
 .stop-link[aria-current='page'] .stop::before { opacity: 0; }
 .stop-new { color: var(--cream); }
-.stop-new .stop { border-radius: 50%; background: var(--red); color: var(--white); box-shadow: 0 0 0 5px var(--bg); }
+.stop-new .stop { border-radius: 50%; background: var(--red); color: var(--white); box-shadow: 0 0 0 4px var(--bg); }
 .stop-new .stop::before { display: none; }
 .stop-new .stop .ic { transition: transform .4s var(--out); }
 .stop-new:hover .stop .ic { transform: rotate(90deg); }
@@ -334,7 +334,7 @@ html.vt-tabs .tabbar .stop-new .stop { view-transition-name: tab-new; }
 .menu-ov.closing .menu { animation: menuOut .2s var(--in) both; }
 .menu-ov.closing .menu-scrim { animation: fadeOut .2s ease both; }
 
-#toast-root { position: fixed; left: 50%; bottom: calc(108px + var(--safe-b)); transform: translateX(-50%); width: min(480px, calc(100% - 24px)); z-index: 200; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+#toast-root { position: fixed; left: 50%; bottom: calc(76px + var(--safe-b)); transform: translateX(-50%); width: min(480px, calc(100% - 24px)); z-index: 200; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 body[data-route='chat'] #toast-root { bottom: calc(150px + var(--safe-b)); }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 8px 8px 16px; border-radius: 26px; background: var(--cream); color: var(--bg); font: 700 14px/1.3 var(--font); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); animation: toastIn .36s var(--out) both; }
 .toast.err { background: var(--red); color: var(--white); }
@@ -2535,7 +2535,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .ln-name:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 
 /* Platform (Poster layout): the card fills what is left of the screen; name under it; arrows with the small pictures between them (shown after a swipe) */
-.screen.pf { min-height: 0; height: 100dvh; padding: calc(60px + var(--safe-t)) 0 calc(104px + var(--safe-b)); overflow: hidden; display: flex; flex-direction: column; }
+.screen.pf { min-height: 0; height: 100dvh; padding: calc(60px + var(--safe-t)) 0 calc(66px + var(--safe-b)); overflow: hidden; display: flex; flex-direction: column; }
 .pf-more { position: absolute; z-index: 5; top: calc(12px + var(--safe-t)); right: max(14px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; border-radius: 50%; background: var(--plate); color: var(--white); display: grid; place-items: center; }
 .pf-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 2px var(--bg); }
 .pf-dot[hidden] { display: none; }
@@ -2603,7 +2603,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 
 /* Platform on a short screen (landscape, small phones): the card keeps a fixed height and the page scrolls, so the name and arrows stay reachable */
 @media (max-height: 560px) {
-  .screen.pf { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: calc(140px + var(--safe-b)); }
+  .screen.pf { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: calc(96px + var(--safe-b)); }
   .pf-body, .bw { flex: none; }
   .bw-deck { flex: none; height: 300px; min-height: 0; }
   .bw-meta { min-height: 0; padding-bottom: 6px; }
