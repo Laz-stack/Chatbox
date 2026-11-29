@@ -22,7 +22,7 @@ export function browseHTML(items, label) {
     <div class="bw-meta" id="bwMeta"></div>
     ${one ? '' : `<div class="bw-rail" id="bwRail"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character">${icon('back', 18)}</button><div class="bw-strip" id="bwStrip" role="group" aria-label="All characters, scroll to pick">${items.map((it, i) => `<button type="button" class="bw-th" data-i="${i}" tabindex="-1" aria-label="${esc(it.name)}" style="--c:${it.color}"><span class="bw-thp">${thumb(it)}</span></button>`).join('')}</div><button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"><span style="display:grid;transform:scaleX(-1)">${icon('back', 18)}</span></button></div>`}
     <p class="vh" id="bwLive" aria-live="polite" aria-atomic="true"></p>
-    <p class="vh">${esc(label)}</p></section>`;
+    <p class="vh">${label ? `Sorted: ${esc(label)}` : ""}</p></section>`;
 }
 
 export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, start = 0 } = {}) {
@@ -94,6 +94,8 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   };
   let progScroll = 0;
   let userScrolling = false;
+  let letGo = 0;
+  let disarmIfArmed = () => {};
   let hideT = 0;
   // The small pictures show while you are moving through the cards, then tuck away.
   const hide = () => {
@@ -157,7 +159,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     off = 0;
     deck.classList.add('bw-swap');
     text(true);
-    centreThumb();
+    centreThumb(true);
     jumpT = setTimeout(
       () => {
         if (dead) return;
@@ -249,15 +251,22 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       jump(to);
       setTimeout(() => ths[to]?.focus({ preventScroll: true }), 0);
     });
-    const arm = () => ((userScrolling = true), reveal(false));
-    let letGo = 0;
+    const arm = () => {
+      userScrolling = true;
+      reveal(false);
+      clearTimeout(letGo);
+      letGo = setTimeout(() => (userScrolling = false), 4000); // never stuck: a wheel or a drag that ends elsewhere
+    };
     const disarm = () => {
       clearTimeout(letGo);
       letGo = setTimeout(() => (userScrolling = false), 1500); // no scroll followed the touch: stop waiting
     };
     strip.addEventListener('pointerdown', arm);
     strip.addEventListener('touchstart', arm, { passive: true });
-    strip.addEventListener('wheel', arm, { passive: true });
+    strip.addEventListener('wheel', () => (arm(), disarm()), { passive: true });
+    disarmIfArmed = () => userScrolling && disarm();
+    addEventListener('pointerup', disarmIfArmed, true);
+    addEventListener('pointercancel', disarmIfArmed, true);
     ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach((ev) => strip.addEventListener(ev, disarm, { passive: true }));
     const commit = () => {
       const mid = strip.scrollLeft + strip.clientWidth / 2;
@@ -291,7 +300,9 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   }
   return () => {
     dead = true;
-    [timer, finishT, jumpT, scrubT, hideT].forEach(clearTimeout);
+    [timer, finishT, jumpT, scrubT, hideT, letGo].forEach(clearTimeout);
+    removeEventListener('pointerup', disarmIfArmed, true);
+    removeEventListener('pointercancel', disarmIfArmed, true);
   };
 }
 
@@ -306,7 +317,7 @@ export function openDetail(it, fromEl, { onContinue, onNew } = {}) {
   wrap.innerHTML = `<div class="bw-dp"><div class="bw-dart">${art(it)}</div></div><button type="button" class="bw-x press" aria-label="Close">${icon('x', 22)}</button>
   <div class="bw-db"><h3>${esc(it.name)}</h3><p>${esc(it.tagline)}</p>
   <div class="bw-rows"><div class="bw-rw">Chats<span>${it.n || 'None yet'}</span></div><div class="bw-rw">Last ride<span>${esc(it.when)}</span></div></div>
-  <div class="bw-acts"><button type="button" class="bw-go press" data-go>${icon('talk', 20)}${it.n ? 'Continue' : 'Start chat'}</button>${it.kind === 'char' ? '<button type="button" class="bw-alt press" data-new>New chat</button>' : ''}</div></div>`;
+  <div class="bw-acts"><button type="button" class="bw-go press" data-go>${icon('talk', 20)}${it.n ? 'Continue' : 'Start chat'}</button>${it.kind === 'char' && it.n ? '<button type="button" class="bw-alt press" data-new>New chat</button>' : ''}</div></div>`;
   const behind = [document.getElementById('app'), ...document.querySelectorAll('.tabbar')].filter(Boolean);
   const prev = document.activeElement;
   document.body.appendChild(wrap);

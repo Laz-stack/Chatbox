@@ -22,7 +22,7 @@ let tagNot = []; // tags that must NOT be there
 let nameQ = ''; // Browse: part of a name
 let sortBy = 'name'; // Browse: name | recent | added
 export const SORTS = [['name', 'A to Z'], ['recent', 'Recent chat'], ['added', 'Recently added']];
-const filtering = () => !!(tagPick.length || tagNot.length);
+const filtering = () => !!(tagPick.length || tagNot.length || nameQ.trim());
 // Platform (Browse) reads and changes the same filters.
 export const currentSort = () => sortBy;
 export const filtersOn = () => !!(tagPick.length || tagNot.length || nameQ.trim() || sortBy !== 'name');
@@ -31,7 +31,8 @@ let wantSearch = false; // the Platform menu asks Lines to open with the search 
 export const askSearch = () => (wantSearch = true);
 const tagsOf = (x) => [...new Set((Array.isArray(x?.tags) ? x.tags : []).map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean))];
 const hasTag = (x, t) => tagsOf(x).some((y) => y.toLowerCase() === t.toLowerCase());
-const tagMatch = (x) => tagPick.every((t) => hasTag(x, t)) && !tagNot.some((t) => hasTag(x, t));
+const nameHit = (x) => !nameQ.trim() || String(x.title || x.name || '').toLowerCase().includes(nameQ.trim().toLowerCase());
+const tagMatch = (x) => tagPick.every((t) => hasTag(x, t)) && !tagNot.some((t) => hasTag(x, t)) && nameHit(x);
 const lastAt = (id) => latestChat(id)?.updatedAt || 0;
 const whenText = (id, n) => (n ? (ago(lastAt(id)) === 'now' ? 'just now' : `${ago(lastAt(id))} ago`) : 'new');
 // Card pictures are the character's own picture as saved (no smaller copy): the browser scales it
@@ -52,32 +53,19 @@ function groupPoster(ix) {
   const img = ix.picture || (ix.useScene ? null : ix.cover);
   return `<a class="pst press" href="#/chat/${ix.id}" data-card="ix:${esc(ix.id)}" data-name="${esc(ix.title)}" style="--c:#ECECEC" aria-label="${esc(ix.title)}, group" aria-describedby="cardHint"><span class="pst-art">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="pst-mos">${groupAvatar(ix, 300)}</span>`}<span class="pst-cnt">${ix.mode === 'scene' ? 'Carriage' : 'Interchange'}</span></span><b>${esc(ix.title)}</b><small>${ix.people.map((p) => esc(p.name)).join(', ')}</small>${tagPills(ix)}<span class="pst-meta"><i aria-hidden="true"></i>${n ? whenText(ix.id, 1) : 'not started'}</span></a>`;
 }
-// The chat you were in last, as one big card with Continue.
-function lastRide() {
-  const d = departures()[0];
-  if (!d) return '';
-  const who = d.ix || d.c;
-  const name = d.ix ? d.ix.title : d.c.name;
-  const img = d.ix ? d.ix.picture || (d.ix.useScene ? null : d.ix.cover) : d.c.avatarImage;
-  const col = d.ix ? '#ECECEC' : d.c.line?.color || '#2EAA67';
-  const art = img ? `<img src="${esc(img)}" alt="" decoding="async">` : d.ix ? `<span class="pst-mos">${groupAvatar(d.ix, 400)}</span>` : faceSVG(d.c, 400, 'happy', col).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ');
-  const sub = d.ix ? d.ix.people.map((p) => p.name).join(', ') : cleanTagline(d.c.tagline, d.c.name) || '';
-  return `<h2 class="ln-sec">Last ride</h2><a class="ride press" href="#/chat/${encodeURIComponent(d.chat.id)}" style="--c:${col}" aria-label="Continue with ${esc(name)}">${art}<span class="ride-fade" aria-hidden="true"></span><span class="ride-band" aria-hidden="true"></span><span class="ride-tx"><span class="ride-k">${esc(ago(d.chat.updatedAt) === 'now' ? 'just now' : agoLong(d.chat.updatedAt))}</span><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="ride-go">Continue${icon('chev', 14)}</span></a>`;
-}
 const posterSec = (title, n, cards, of = 0) => (n ? `<h2 class="ln-sec">${title}<span class="num">${of ? `${n} of ${of}` : n}</span></h2><div class="pst-grid">${cards}</div>` : '');
-const filterCount = () => tagPick.length + tagNot.length;
+const filterCount = () => tagPick.length + tagNot.length + (nameQ.trim() ? 1 : 0);
 const filterRow = () =>
   `<div class="ln-frow"><button type="button" class="ln-fbtn press" id="lnFilt" aria-haspopup="dialog">Filters${filterCount() ? `<em>${filterCount()}</em>` : ''}</button></div>${
     filterCount()
-      ? `<div class="ln-picked">${tagPick.map((t) => `<button type="button" class="ln-pk press" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}${tagNot.map((t) => `<button type="button" class="ln-pk not press" data-untag="!${esc(t)}" aria-label="Remove excluded tag ${esc(t)}">not ${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}<button type="button" class="ln-pk reset press" data-untag="*">Reset</button></div>`
+      ? `<div class="ln-picked">${nameQ.trim() ? `<button type="button" class="ln-pk press" data-untag="#name" aria-label="Remove name filter ${esc(nameQ.trim())}">Name: ${esc(nameQ.trim())}<i aria-hidden="true">✕</i></button>` : ''}${tagPick.map((t) => `<button type="button" class="ln-pk press" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}${tagNot.map((t) => `<button type="button" class="ln-pk not press" data-untag="!${esc(t)}" aria-label="Remove excluded tag ${esc(t)}">not ${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}<button type="button" class="ln-pk reset press" data-untag="*">Reset</button></div>`
       : ''
   }`;
 
 // ---------- Browse entries: every shown character and group, as one card each ----------
 export function browseEntries() {
-  const low = nameQ.trim().toLowerCase();
   const chars = S.characters
-    .filter((c) => !c.hidden && tagMatch(c) && (!low || c.name.toLowerCase().includes(low)))
+    .filter((c) => !c.hidden && tagMatch(c))
     .map((c) => {
       const n = shownChats(c.id).length;
       const color = c.line?.color || '#2EAA67';
@@ -86,7 +74,7 @@ export function browseEntries() {
   const groups = S.interchanges
     .filter((x) => !x.hidden)
     .map((x) => interchange(x.id))
-    .filter((ix) => ix && tagMatch(ix) && (!low || ix.title.toLowerCase().includes(low)))
+    .filter((ix) => ix && tagMatch(ix))
     .map((ix) => {
       const chat = latestChat(ix.id);
       const n = chat && chat.messages.some((m) => m.role === 'user') ? 1 : 0;
@@ -297,7 +285,6 @@ export function linesView(filter) {
     const newCard = `<a class="pst-new press" href="#/edit/new"><span><i aria-hidden="true">${icon('plus', 22)}</i><b>New line</b><small>Create a character</small></span></a>`;
     return (
       filterRow() +
-      (filtering() ? '' : lastRide()) +
       (filtering()
         ? (total ? '' : `<p class="search-none">No character matches these tags. Tap Reset to see everyone.</p>`) +
           posterSec('Characters', chars.length, chars.map(poster).join(''), S.characters.filter((c) => !c.hidden && !isNarrator(c)).length) +
@@ -368,6 +355,7 @@ function bindCards(root, results, redraw) {
     if (un) {
       const v = un.dataset.untag;
       if (v === '*') (tagPick = []), (tagNot = []), (nameQ = '');
+      else if (v === '#name') nameQ = '';
       else if (v.startsWith('!')) tagNot = tagNot.filter((t) => t !== v.slice(1));
       else tagPick = tagPick.filter((t) => t !== v);
       redraw();
@@ -506,7 +494,7 @@ export function filterSheet(redraw, browse = false) {
         sortBy = sort;
         close();
         redraw();
-        setTimeout(() => document.querySelector('#lnFilt')?.focus(), 340); // after the sheet hands focus back
+        setTimeout(() => (document.querySelector('#lnFilt') || document.querySelector('#pfMore'))?.focus(), 340); // after the sheet hands focus back
       });
     },
   });

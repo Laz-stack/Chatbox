@@ -11,14 +11,15 @@ let seenId = ''; // the card you were on, so coming back (or changing a filter) 
 export function platformView() {
   const body = () => {
     const anyone = S.characters.some((c) => !c.hidden) || S.interchanges.some((x) => !x.hidden);
+    if (!anyone && (S.characters.length || S.interchanges.length)) return emptySign('Everyone is hidden', 'Platform › ⋯ › Grid view › Hidden brings them back.', `<a class="pill press" href="#/lines/all">Grid view</a>`, 'Platform');
     if (!anyone) return emptySign('No lines yet', 'Create your first character, or import a card.', `<a class="pill press" href="#/edit/new">New line</a>`, 'Platform');
     const items = browseEntries();
     return items.length
       ? browseHTML(items, SORTS.find(([k]) => k === currentSort())?.[1] || '')
       : `<div class="pf-none"><p>Nobody matches these filters.</p><button type="button" class="pill press" id="pfReset">Reset filters</button></div>`;
   };
-  const html = `<div class="screen pf">
-    <button type="button" class="pf-more press" id="pfMore" aria-haspopup="menu" aria-label="More: grid view, search and filters">${icon('more', 22)}<em class="pf-dot" aria-hidden="true"${filtersOn() ? '' : ' hidden'}></em></button>
+  const html = `<div class="screen pf"><h1 class="vh">Platform</h1>
+    <button type="button" class="pf-more press" id="pfMore" aria-haspopup="menu" aria-label="More: grid view, search and filters${filtersOn() ? ' (filters on)' : ''}">${icon('more', 22)}<em class="pf-dot" aria-hidden="true"${filtersOn() ? '' : ' hidden'}></em></button>
     <div class="pf-body" id="pfBody">${body()}</div>
   </div>${tabbar('home')}`;
 
@@ -37,6 +38,7 @@ export function platformView() {
         unBr = null;
         holder.innerHTML = body();
         dot.hidden = !filtersOn();
+        root.querySelector('#pfMore').setAttribute('aria-label', `More: grid view, search and filters${filtersOn() ? ' (filters on)' : ''}`);
         const items = browseEntries();
         if (!holder.querySelector('.bw')) return;
         unBr = mountBrowse(holder, items, {
@@ -60,6 +62,7 @@ export function platformView() {
         resetFilters();
         seenId = '';
         draw();
+        (holder.querySelector('.bw-open') || root.querySelector('#pfMore')).focus();
       });
       root.querySelector('#pfMore').addEventListener('click', (e) => {
         openMenu(e.currentTarget, [

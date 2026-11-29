@@ -2536,7 +2536,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 
 /* Platform (Poster layout): the card fills what is left of the screen; name under it; arrows with the small pictures between them (shown after a swipe) */
 .screen.pf { min-height: 0; height: 100dvh; padding: calc(60px + var(--safe-t)) 0 calc(104px + var(--safe-b)); overflow: hidden; display: flex; flex-direction: column; }
-.pf-more { position: absolute; z-index: 5; top: calc(12px + var(--safe-t)); right: 14px; width: 44px; height: 44px; border-radius: 50%; background: var(--plate); color: var(--white); display: grid; place-items: center; }
+.pf-more { position: absolute; z-index: 5; top: calc(12px + var(--safe-t)); right: max(14px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; border-radius: 50%; background: var(--plate); color: var(--white); display: grid; place-items: center; }
 .pf-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 2px var(--bg); }
 .pf-dot[hidden] { display: none; }
 .pf-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -2600,3 +2600,11 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 @media (prefers-reduced-motion: reduce) { .bw-meta, .bw-th, .bw-db, .bw-strip { transition: none; } }
 #lnShow { position: sticky; bottom: 0; }
 .bw-arr:disabled { opacity: .35; }
+
+/* Platform on a short screen (landscape, small phones): the card keeps a fixed height and the page scrolls, so the name and arrows stay reachable */
+@media (max-height: 560px) {
+  .screen.pf { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: calc(140px + var(--safe-b)); }
+  .pf-body, .bw { flex: none; }
+  .bw-deck { flex: none; height: 300px; min-height: 0; }
+  .bw-meta { min-height: 0; padding-bottom: 6px; }
+}

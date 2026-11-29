@@ -156,6 +156,11 @@ async function render() {
   const listy = (k) => k === 'home' || k === 'lines';
   const shared = (listy(lastKind) && kind === 'chat') || (lastKind === 'chat' && listy(kind));
   lastKind = kind;
+  if (kind === 'home' || kind === 'lines') {
+    try {
+      sessionStorage.setItem('chatbox-list-back', location.hash || '#/');
+    } catch {}
+  }
   document.body.dataset.route = kind;
   clearStaleToasts();
   closeOverlays();
