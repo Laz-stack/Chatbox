@@ -145,7 +145,7 @@ export function tabbar(active) {
   return (
     '<div class="tabfade" aria-hidden="true"></div>' +
     `<nav class="tabbar" aria-label="Main">${stop('Platform', '#/', 'home')}${stop('Lines', '#/lines', 'lines')}` +
-    `<button type="button" class="stop-link stop-new press" data-build aria-haspopup="dialog"><span class="stop" aria-hidden="true">${icon('track', 26)}</span><span class="stop-name">Build</span></button>` +
+    `<button type="button" class="stop-link stop-new press" data-build aria-haspopup="dialog"><span class="stop" aria-hidden="true">${icon('track', 22)}</span><span class="stop-name">Build</span></button>` +
     `${stop('Fares', '#/fares', 'fares')}${stop('Depot', '#/settings', 'settings')}</nav>`
   );
 }
