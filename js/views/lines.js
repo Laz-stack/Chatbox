@@ -22,6 +22,7 @@ let tagPick = []; // tags picked in Filters, kept while the app is open
 let tagNot = []; // tags that must NOT be there
 let nameQ = ''; // Browse: part of a name
 let sortBy = 'name'; // Browse: name | recent | added
+let brId = ''; // the card Browse was showing, so redraws and coming back keep your place
 const SORTS = [['name', 'A to Z'], ['recent', 'Recent chat'], ['added', 'Recently added']];
 const viewMode = () => {
   try {
@@ -276,6 +277,7 @@ export function linesView(filter) {
     ...S.interchanges.filter((x) => x.hidden).map((x) => interchange(x.id)).filter(Boolean).map((ix) => hidRow('ix', ix.id, ix.title, `<span class="hid-av">${groupAvatar(ix, 40)}</span>`, 'Group')),
   ];
   let brItems = [];
+  let unBrView = null;
   const body = () => {
     if (filter === 'recent') {
       const groups = recentGroups();
@@ -314,7 +316,7 @@ export function linesView(filter) {
       filterRow(false) +
       (filtering() ? '' : lastRide()) +
       (filtering()
-        ? (total ? '' : `<p class="search-none">No character has all of these tags. Tap Reset to see everyone.</p>`) +
+        ? (total ? '' : `<p class="search-none">No character matches these tags. Tap Reset to see everyone.</p>`) +
           posterSec('Characters', chars.length, chars.map(poster).join(''), S.characters.filter((c) => !c.hidden && !isNarrator(c)).length) +
           posterSec('One narrator', narr.length, narr.map(poster).join(''), S.characters.filter((c) => !c.hidden && isNarrator(c)).length) +
           posterSec('Groups', groups.length, groups.map(groupPoster).join(''), groupsShown().length)
@@ -340,19 +342,23 @@ export function linesView(filter) {
   return {
     html,
     depth: 0,
+    unmount() {
+      unBrView?.();
+    },
     mount(root) {
       const input = root.querySelector('#q');
       const results = root.querySelector('#results');
       const chips = root.querySelector('.chips-f');
       let base = results.innerHTML;
       let unBr = null;
-      let brAt = 0; // which card Browse shows, kept across a redraw that changes nothing about the list
+      unBrView = () => unBr?.();
       const drawBrowse = () => {
         unBr?.();
         unBr = null;
         if (filter !== 'all' || !brItems.length || !results.querySelector('.bw')) return;
         unBr = mountBrowse(results, brItems, {
-          start: brAt,
+          start: Math.max(0, brItems.findIndex((x) => x.id === brId)),
+          onMove: (it) => (brId = it.id),
           sortLabel: SORTS.find(([k]) => k === sortBy)?.[1],
           openCard: (it, el) =>
             openDetail(it, el, {
@@ -424,7 +430,7 @@ function bindCards(root, results, redraw) {
       results.querySelector(`[data-view="${vw.dataset.view}"]`)?.focus();
       return;
     }
-    if (e.target.closest('#lnFilt')) filterSheet(redraw, viewMode() === 'browse');
+    if (e.target.closest('#lnFilt')) filterSheet(redraw, !!results.querySelector('[data-view="browse"][aria-pressed="true"]'));
   });
   // Long-press (or right-click / the menu key) on a card: Hide or Delete, as a swipe does on a row.
   let t = null;
@@ -514,7 +520,7 @@ function filterSheet(redraw, browse = false) {
     label: 'Filters',
     html: `<h2 class="sheet-title">Filters</h2>${
       browse
-        ? `<div class="ln-fh">Sort by</div><div class="ln-sorts" role="radiogroup" aria-label="Sort by">${SORTS.map(([k, l]) => `<button type="button" role="radio" class="ln-cl press" aria-checked="${sort === k}" data-sort="${k}">${l}</button>`).join('')}</div><div class="ln-fh"><label for="lnName">Name</label></div><input id="lnName" class="ln-name" type="search" value="${esc(name)}" placeholder="Part of a name" autocomplete="off" enterkeyhint="done">`
+        ? `<div class="ln-fh">Sort by</div><div class="ln-sorts" role="group" aria-label="Sort by">${SORTS.map(([k, l]) => `<button type="button" class="ln-cl press" aria-pressed="${sort === k}" data-sort="${k}">${l}</button>`).join('')}</div><div class="ln-fh"><label for="lnName">Name</label></div><input id="lnName" class="ln-name" type="search" value="${esc(name)}" placeholder="Part of a name" autocomplete="off" enterkeyhint="done">`
         : ''
     }${
       all.length
@@ -527,7 +533,7 @@ function filterSheet(redraw, browse = false) {
         const so = e.target.closest('[data-sort]');
         if (so) {
           sort = so.dataset.sort;
-          s.querySelectorAll('[data-sort]').forEach((b) => b.setAttribute('aria-checked', String(b === so)));
+          s.querySelectorAll('[data-sort]').forEach((b) => b.setAttribute('aria-pressed', String(b === so)));
           return;
         }
         const b = e.target.closest('[data-t]');
@@ -548,6 +554,7 @@ function filterSheet(redraw, browse = false) {
         name = e.target.value;
         upd();
       });
+      s.querySelector('#lnName')?.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), s.querySelector('#lnShow').click()));
       s.querySelector('#lnShow').addEventListener('click', () => {
         tagPick = pick;
         tagNot = not;

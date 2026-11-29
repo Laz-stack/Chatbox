@@ -1,7 +1,8 @@
 // Lines › Browse: one big card at a time (owner pick v49, "A · Gallery"). Swipe to move, it loops,
-// the small pictures under it jump (and drag) to any card, tap the big picture to open the character.
+// the small pictures under it jump (and scrub) to any card, tap the big picture to open the character.
 // Only three cards exist in the page at once: the one shown and its two neighbours.
 import { esc } from '../util.js';
+import { registerOverlay } from '../ui.js';
 import { icon } from '../icons.js';
 import { small } from '../thumbs.js';
 
@@ -11,19 +12,21 @@ const count = (n) => (n ? `${n} chat${n === 1 ? '' : 's'}` : 'No chats yet');
 
 // The picture of a card: its own, or the built-in face / initial / group mosaic the entry supplies.
 const art = (it) => (it.img ? `<img src="${esc(it.img)}" alt="" decoding="async" draggable="false">` : it.fallback);
-const thumb = (it) => (it.img ? `<img src="${esc(small(it.img, 120))}" alt="" decoding="async" draggable="false"${it.img.startsWith('data:') ? ' data-small' : ''}>` : it.fallback);
+const thumb = (it) => (it.img ? `<img src="${esc(small(it.img, 120))}" alt="" decoding="async" draggable="false"${it.img.startsWith('data:') ? ' data-small="120"' : ''}>` : it.fallback);
 
 export function browseHTML(items, label) {
   if (!items.length) return '';
+  const one = items.length < 2;
   return `<section class="bw" aria-roledescription="carousel" aria-label="Browse characters">
     <div class="bw-deck" id="bwDeck" role="group" aria-label="Characters">${[-1, 0, 1].map((s) => `<div class="bw-c" data-slot="${s}"></div>`).join('')}</div>
     <div class="bw-meta" id="bwMeta"></div>
-    <div class="bw-nav"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character">${icon('back', 22)}</button><span class="bw-pos" id="bwPos" aria-live="polite"></span><button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"><span style="display:grid;transform:scaleX(-1)">${icon('back', 22)}</span></button></div>
-    <div class="bw-strip" id="bwStrip" role="group" aria-label="All characters, scroll to pick">${items.map((it, i) => `<button type="button" class="bw-th" data-i="${i}" aria-label="${esc(it.name)}" style="--c:${it.color}"><span class="bw-thp">${thumb(it)}</span></button>`).join('')}</div>
-    <p class="vh" id="bwSort">${esc(label)}</p></section>`;
+    <div class="bw-nav"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character"${one ? ' disabled' : ''}>${icon('back', 22)}</button><span class="bw-pos" id="bwPos"></span><button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"${one ? ' disabled' : ''}><span style="display:grid;transform:scaleX(-1)">${icon('back', 22)}</span></button></div>
+    <p class="vh" id="bwLive" aria-live="polite" aria-atomic="true"></p>
+    ${one ? '' : `<div class="bw-strip" id="bwStrip" role="group" aria-label="All characters, scroll to pick">${items.map((it, i) => `<button type="button" class="bw-th" data-i="${i}" tabindex="-1" aria-label="${esc(it.name)}" style="--c:${it.color}"><span class="bw-thp">${thumb(it)}</span></button>`).join('')}</div>`}
+    <p class="vh">${esc(label)}</p></section>`;
 }
 
-export function mountBrowse(root, items, { sortLabel = '', openCard, start = 0 } = {}) {
+export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, start = 0 } = {}) {
   const sec = root.querySelector('.bw');
   if (!sec || !items.length) return () => {};
   const n = items.length;
@@ -31,26 +34,31 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, start = 0 }
   const meta = sec.querySelector('#bwMeta');
   const strip = sec.querySelector('#bwStrip');
   const pos = sec.querySelector('#bwPos');
+  const live = sec.querySelector('#bwLive');
   const slots = [...deck.children];
-  const ths = [...strip.children];
+  const ths = strip ? [...strip.children] : [];
   let idx = mod(start, n);
   let off = 0; // finger offset in px, from -step to +step
   let settling = false;
-  let timer = 0;
+  let timer = 0, finishT = 0, jumpT = 0, scrubT = 0;
+  let dead = false;
   const step = () => (deck.querySelector('.bw-c')?.offsetWidth || 276) + 18;
   const itemAt = (slot) => items[mod(idx + slot, n)];
 
+  // Re-deal the three cards. A focused card stays focused (the keyboard keeps working).
   const fill = () => {
+    const had = deck.contains(document.activeElement);
     slots.forEach((el) => {
       const slot = +el.dataset.slot;
       const it = itemAt(slot);
-      const centre = slot === 0;
       el.style.setProperty('--c', it.color);
       el.hidden = n === 1 && slot !== 0;
-      el.innerHTML = centre
-        ? `<button type="button" class="bw-open" aria-label="Open ${esc(it.name)}"><span class="bw-art">${art(it)}</span></button>`
-        : `<span class="bw-art" aria-hidden="true">${art(it)}</span>`;
+      el.innerHTML =
+        slot === 0
+          ? `<button type="button" class="bw-open" aria-label="Open ${esc(it.name)}"><span class="bw-art">${art(it)}</span></button>`
+          : `<span class="bw-art" aria-hidden="true">${art(it)}</span>`;
     });
+    if (had) deck.querySelector('.bw-open')?.focus({ preventScroll: true });
   };
   const place = (animate) => {
     const w = step();
@@ -69,20 +77,27 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, start = 0 }
   const text = (swap) => {
     const it = items[idx];
     const set = () => {
+      if (dead) return;
       meta.innerHTML = `<h3 class="bw-name">${esc(it.name)}</h3><p class="bw-tag">${esc(it.tagline)}</p><p class="bw-last"><i aria-hidden="true" style="background:${it.color}"></i>${count(it.n)} · ${esc(it.when)}</p>`;
       pos.textContent = `${idx + 1} of ${n}${sortLabel ? ` · ${sortLabel}` : ''}`;
-      sec.querySelector('#bwSort').textContent = `${it.name}, ${idx + 1} of ${n}`;
+      live.textContent = `${it.name}, ${idx + 1} of ${n}`;
       meta.classList.remove('swap');
     };
+    clearTimeout(timer);
     if (swap && !reduce()) {
       meta.classList.add('swap');
-      clearTimeout(timer);
       timer = setTimeout(set, 170);
     } else set();
-    ths.forEach((t, i) => t.setAttribute('aria-current', String(i === idx)));
+    ths.forEach((t, i) => {
+      t.setAttribute('aria-current', String(i === idx));
+      t.tabIndex = i === idx ? 0 : -1;
+    });
+    onMove?.(it);
   };
   let progScroll = 0;
+  let userScrolling = false;
   const centreThumb = () => {
+    if (!strip || userScrolling) return;
     const t = ths[idx];
     progScroll = Date.now();
     strip.scrollTo({ left: t.offsetLeft - strip.clientWidth / 2 + t.offsetWidth / 2, behavior: reduce() ? 'auto' : 'smooth' });
@@ -100,6 +115,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, start = 0 }
     off = -d * step();
     place(true);
     const finish = () => {
+      if (dead) return;
       idx = mod(idx + d, n);
       off = 0;
       fill();
@@ -109,7 +125,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, start = 0 }
       settling = false;
     };
     if (reduce()) finish();
-    else setTimeout(finish, 480);
+    else finishT = setTimeout(finish, 480);
   };
   // Jump to a card from the small pictures: no long slide, just a soft swap.
   const jump = (i) => {
@@ -117,19 +133,22 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, start = 0 }
     if (i === idx || settling) return;
     const d = i - idx;
     if (Math.abs(d) === 1 || Math.abs(d) === n - 1) return go(Math.abs(d) === 1 ? Math.sign(d) : -Math.sign(d));
+    settling = true;
     idx = i;
     off = 0;
     deck.classList.add('bw-swap');
-    setTimeout(
+    text(true);
+    centreThumb();
+    jumpT = setTimeout(
       () => {
+        if (dead) return;
         fill();
         place(false);
         deck.classList.remove('bw-swap');
+        settling = false;
       },
       reduce() ? 0 : 140,
     );
-    text(true);
-    centreThumb();
   };
 
   // Dragging the card. A cancelled gesture (the browser took the touch) only snaps back; it never opens anything.
@@ -188,43 +207,66 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, start = 0 }
   sec.querySelector('#bwPrev').addEventListener('click', () => go(-1));
   sec.querySelector('#bwNext').addEventListener('click', () => go(1));
   sec.addEventListener('keydown', (e) => {
-    if (e.target.closest('input, textarea')) return;
+    if (e.target.closest('input, textarea') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'ArrowRight') (e.preventDefault(), go(1));
     else if (e.key === 'ArrowLeft') (e.preventDefault(), go(-1));
   });
 
   // The small pictures: tap one to jump; scrolling the row and letting go picks the one in the middle.
-  strip.addEventListener('click', (e) => {
-    const b = e.target.closest('.bw-th');
-    if (b) jump(+b.dataset.i);
-  });
-  let scrubT = 0;
-  strip.addEventListener(
-    'scroll',
-    () => {
-      if (Date.now() - progScroll < 700) return; // our own centring, not the finger
-      clearTimeout(scrubT);
-      scrubT = setTimeout(() => {
-        const mid = strip.scrollLeft + strip.clientWidth / 2;
-        let best = idx, bd = Infinity;
-        ths.forEach((t, i) => {
-          const d = Math.abs(t.offsetLeft + t.offsetWidth / 2 - mid);
-          if (d < bd) (bd = d), (best = i);
-        });
-        jump(best);
-      }, 160);
-    },
-    { passive: true },
-  );
+  if (strip) {
+    strip.addEventListener('click', (e) => {
+      const b = e.target.closest('.bw-th');
+      if (b) jump(+b.dataset.i);
+    });
+    strip.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const to = mod(idx + d, n);
+      jump(to);
+      setTimeout(() => ths[to]?.focus({ preventScroll: true }), 0);
+    });
+    const arm = () => (userScrolling = true);
+    const disarm = () => setTimeout(() => (userScrolling = false), 200);
+    strip.addEventListener('pointerdown', arm);
+    strip.addEventListener('touchstart', arm, { passive: true });
+    strip.addEventListener('wheel', arm, { passive: true });
+    ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach((ev) => strip.addEventListener(ev, disarm, { passive: true }));
+    const commit = () => {
+      const mid = strip.scrollLeft + strip.clientWidth / 2;
+      let best = idx, bd = Infinity;
+      ths.forEach((t, i) => {
+        const d = Math.abs(t.offsetLeft + t.offsetWidth / 2 - mid);
+        if (d < bd) (bd = d), (best = i);
+      });
+      if (best !== idx) jump(best);
+    };
+    strip.addEventListener(
+      'scroll',
+      () => {
+        if (!userScrolling && Date.now() - progScroll < 700) return; // our own centring, not the finger
+        clearTimeout(scrubT);
+        scrubT = setTimeout(commit, 160);
+      },
+      { passive: true },
+    );
+  }
 
   fill();
   place(false);
   text(false);
-  requestAnimationFrame(() => {
-    const t = ths[idx];
-    strip.scrollLeft = t.offsetLeft - strip.clientWidth / 2 + t.offsetWidth / 2;
-  });
-  return () => clearTimeout(timer);
+  if (strip) {
+    requestAnimationFrame(() => {
+      const t = ths[idx];
+      strip.scrollLeft = t.offsetLeft - strip.clientWidth / 2 + t.offsetWidth / 2;
+    });
+  }
+  return () => {
+    dead = true;
+    [timer, finishT, jumpT, scrubT].forEach(clearTimeout);
+  };
 }
 
 // The character, opened from the card: the picture grows to fill the screen.
@@ -235,7 +277,7 @@ export function openDetail(it, fromEl, { onContinue, onNew } = {}) {
   wrap.setAttribute('aria-modal', 'true');
   wrap.setAttribute('aria-label', it.name);
   wrap.style.setProperty('--c', it.color);
-  wrap.innerHTML = `<div class="bw-dp"><div class="bw-dart">${art(it)}</div><button type="button" class="bw-x press" aria-label="Close">${icon('x', 22)}</button></div>
+  wrap.innerHTML = `<div class="bw-dp"><div class="bw-dart">${art(it)}</div></div><button type="button" class="bw-x press" aria-label="Close">${icon('x', 22)}</button>
   <div class="bw-db"><h3>${esc(it.name)}</h3><p>${esc(it.tagline)}</p>
   <div class="bw-rows"><div class="bw-rw">Chats<span>${it.n || 'None yet'}</span></div><div class="bw-rw">Last ride<span>${esc(it.when)}</span></div></div>
   <div class="bw-acts"><button type="button" class="bw-go press" data-go>${icon('talk', 20)}${it.n ? 'Continue' : 'Start chat'}</button>${it.kind === 'char' ? '<button type="button" class="bw-alt press" data-new>New chat</button>' : ''}</div></div>`;
@@ -247,19 +289,38 @@ export function openDetail(it, fromEl, { onContinue, onNew } = {}) {
   const W = innerWidth, H = innerHeight;
   const cut = (rr, rad) => `inset(${rr.top}px ${W - rr.right}px ${H - rr.bottom}px ${rr.left}px round ${rad}px)`;
   wrap.style.clipPath = cut(r, 28);
-  const full = 'inset(0px 0px 0px 0px round 0px)';
   const quick = reduce();
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       wrap.style.transition = quick ? 'none' : 'clip-path .52s cubic-bezier(.16,1,.3,1)';
-      wrap.style.clipPath = full;
+      wrap.style.clipPath = 'inset(0px 0px 0px 0px round 0px)';
       wrap.classList.add('shown');
     }),
   );
   let closed = false;
-  const close = (after) => {
+  let unreg = () => {};
+  const onKey = (e) => {
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab') return;
+    const f = [...wrap.querySelectorAll('button:not([disabled])')];
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) (e.preventDefault(), f.at(-1).focus());
+    else if (!e.shiftKey && (i === f.length - 1 || i < 0)) (e.preventDefault(), f[0].focus());
+  };
+  // Gone at once (a route change, or Continue / New chat): nothing lingers over the next screen.
+  const drop = (refocus) => {
     if (closed) return;
     closed = true;
+    unreg();
+    document.removeEventListener('keydown', onKey);
+    wrap.remove();
+    behind.forEach((el) => (el.inert = false));
+    if (refocus) prev?.focus?.({ preventScroll: true });
+  };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    unreg();
     document.removeEventListener('keydown', onKey);
     wrap.classList.remove('shown');
     const rr = fromEl.isConnected ? fromEl.getBoundingClientRect() : r;
@@ -268,24 +329,23 @@ export function openDetail(it, fromEl, { onContinue, onNew } = {}) {
       () => {
         wrap.remove();
         behind.forEach((el) => (el.inert = false));
-        if (typeof after === 'function') after();
-        else prev?.focus?.({ preventScroll: true });
+        prev?.focus?.({ preventScroll: true });
       },
       quick ? 10 : 520,
     );
   };
-  const onKey = (e) => {
-    if (e.key === 'Escape') return close();
-    if (e.key !== 'Tab') return;
-    const f = [...wrap.querySelectorAll('button')];
-    const i = f.indexOf(document.activeElement);
-    if (e.shiftKey && i <= 0) (e.preventDefault(), f.at(-1).focus());
-    else if (!e.shiftKey && (i === f.length - 1 || i < 0)) (e.preventDefault(), f[0].focus());
-  };
+  unreg = registerOverlay(() => drop(false)); // the screen changed underneath (back gesture, a link)
   document.addEventListener('keydown', onKey);
   wrap.querySelector('.bw-x').onclick = () => close();
-  wrap.querySelector('[data-go]').onclick = () => (close(() => {}), onContinue?.(it));
+  let used = false;
+  const act = (fn) => () => {
+    if (used) return;
+    used = true;
+    drop(false);
+    fn?.(it);
+  };
+  wrap.querySelector('[data-go]').onclick = act(onContinue);
   const nw = wrap.querySelector('[data-new]');
-  if (nw) nw.onclick = () => (close(() => {}), onNew?.(it));
-  setTimeout(() => wrap.querySelector('.bw-x').focus({ preventScroll: true }), 60);
+  if (nw) nw.onclick = act(onNew);
+  setTimeout(() => !closed && wrap.querySelector('.bw-x').focus({ preventScroll: true }), 60);
 }
