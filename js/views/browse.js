@@ -1,5 +1,5 @@
-// Lines › Browse: one big card at a time (owner pick v49, "A · Gallery"). Swipe to move, it loops,
-// the small pictures under it jump (and scrub) to any card, tap the big picture to open the character.
+// Platform: one big card at a time (owner picks v49 Gallery and the Poster layout). Swipe to move, it loops,
+// the small pictures appear between the two arrows after a swipe and tuck away again; tap the card to open the character.
 // Only three cards exist in the page at once: the one shown and its two neighbours.
 import { esc } from '../util.js';
 import { registerOverlay } from '../ui.js';
@@ -20,9 +20,8 @@ export function browseHTML(items, label) {
   return `<section class="bw" aria-roledescription="carousel" aria-label="Browse characters">
     <div class="bw-deck" id="bwDeck" role="group" aria-label="Characters">${[-1, 0, 1].map((s) => `<div class="bw-c" data-slot="${s}"></div>`).join('')}</div>
     <div class="bw-meta" id="bwMeta"></div>
-    <div class="bw-nav"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character"${one ? ' disabled' : ''}>${icon('back', 22)}</button><span class="bw-pos" id="bwPos"></span><button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"${one ? ' disabled' : ''}><span style="display:grid;transform:scaleX(-1)">${icon('back', 22)}</span></button></div>
+    ${one ? '' : `<div class="bw-rail" id="bwRail"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character">${icon('back', 18)}</button><div class="bw-strip" id="bwStrip" role="group" aria-label="All characters, scroll to pick">${items.map((it, i) => `<button type="button" class="bw-th" data-i="${i}" tabindex="-1" aria-label="${esc(it.name)}" style="--c:${it.color}"><span class="bw-thp">${thumb(it)}</span></button>`).join('')}</div><button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"><span style="display:grid;transform:scaleX(-1)">${icon('back', 18)}</span></button></div>`}
     <p class="vh" id="bwLive" aria-live="polite" aria-atomic="true"></p>
-    ${one ? '' : `<div class="bw-strip" id="bwStrip" role="group" aria-label="All characters, scroll to pick">${items.map((it, i) => `<button type="button" class="bw-th" data-i="${i}" tabindex="-1" aria-label="${esc(it.name)}" style="--c:${it.color}"><span class="bw-thp">${thumb(it)}</span></button>`).join('')}</div>`}
     <p class="vh">${esc(label)}</p></section>`;
 }
 
@@ -33,7 +32,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   const deck = sec.querySelector('#bwDeck');
   const meta = sec.querySelector('#bwMeta');
   const strip = sec.querySelector('#bwStrip');
-  const pos = sec.querySelector('#bwPos');
+  const rail = sec.querySelector('#bwRail');
   const live = sec.querySelector('#bwLive');
   const slots = [...deck.children];
   const ths = strip ? [...strip.children] : [];
@@ -79,7 +78,6 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     const set = () => {
       if (dead) return;
       meta.innerHTML = `<h3 class="bw-name">${esc(it.name)}</h3><p class="bw-tag">${esc(it.tagline)}</p><p class="bw-last"><i aria-hidden="true" style="background:${it.color}"></i>${count(it.n)} · ${esc(it.when)}</p>`;
-      pos.textContent = `${idx + 1} of ${n}${sortLabel ? ` · ${sortLabel}` : ''}`;
       live.textContent = `${it.name}, ${idx + 1} of ${n}`;
       meta.classList.remove('swap');
     };
@@ -96,8 +94,27 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   };
   let progScroll = 0;
   let userScrolling = false;
-  const centreThumb = () => {
-    if (!strip || userScrolling) return;
+  let hideT = 0;
+  // The small pictures show while you are moving through the cards, then tuck away.
+  const hide = () => {
+    if (dead || !rail) return;
+    if (userScrolling || strip.contains(document.activeElement)) {
+      hideT = setTimeout(hide, 1200);
+      return;
+    }
+    rail.classList.remove('show');
+  };
+  const reveal = (centre = true) => {
+    if (!rail) return;
+    rail.classList.add('show');
+    clearTimeout(hideT);
+    hideT = setTimeout(hide, 2800);
+    if (!centre) return; // a finger is on the row: do not pull it back
+    setTimeout(() => !dead && !userScrolling && centreThumb(true), reduce() ? 0 : 60);
+    setTimeout(() => !dead && !userScrolling && centreThumb(true), reduce() ? 0 : 480);
+  };
+  const centreThumb = (force) => {
+    if (!strip || (userScrolling && !force)) return;
     const t = ths[idx];
     progScroll = Date.now();
     strip.scrollTo({ left: t.offsetLeft - strip.clientWidth / 2 + t.offsetWidth / 2, behavior: reduce() ? 'auto' : 'smooth' });
@@ -112,6 +129,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       return;
     }
     settling = true;
+    reveal();
     off = -d * step();
     place(true);
     const finish = () => {
@@ -134,6 +152,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     const d = i - idx;
     if (Math.abs(d) === 1 || Math.abs(d) === n - 1) return go(Math.abs(d) === 1 ? Math.sign(d) : -Math.sign(d));
     settling = true;
+    reveal();
     idx = i;
     off = 0;
     deck.classList.add('bw-swap');
@@ -172,6 +191,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       }
       moved = true;
       deck.setPointerCapture(pid);
+      reveal();
     }
     off = Math.max(-step(), Math.min(step(), dx));
     place(false);
@@ -204,8 +224,9 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   );
   deck.addEventListener('lostpointercapture', () => setTimeout(() => (moved = false), 0));
 
-  sec.querySelector('#bwPrev').addEventListener('click', () => go(-1));
-  sec.querySelector('#bwNext').addEventListener('click', () => go(1));
+  sec.querySelector('#bwPrev')?.addEventListener('click', () => go(-1));
+  sec.querySelector('#bwNext')?.addEventListener('click', () => go(1));
+  rail?.addEventListener('focusin', reveal);
   sec.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'ArrowRight') (e.preventDefault(), go(1));
@@ -228,8 +249,12 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       jump(to);
       setTimeout(() => ths[to]?.focus({ preventScroll: true }), 0);
     });
-    const arm = () => (userScrolling = true);
-    const disarm = () => setTimeout(() => (userScrolling = false), 200);
+    const arm = () => ((userScrolling = true), reveal(false));
+    let letGo = 0;
+    const disarm = () => {
+      clearTimeout(letGo);
+      letGo = setTimeout(() => (userScrolling = false), 1500); // no scroll followed the touch: stop waiting
+    };
     strip.addEventListener('pointerdown', arm);
     strip.addEventListener('touchstart', arm, { passive: true });
     strip.addEventListener('wheel', arm, { passive: true });
@@ -241,12 +266,13 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
         const d = Math.abs(t.offsetLeft + t.offsetWidth / 2 - mid);
         if (d < bd) (bd = d), (best = i);
       });
+      userScrolling = false;
       if (best !== idx) jump(best);
     };
     strip.addEventListener(
       'scroll',
       () => {
-        if (!userScrolling && Date.now() - progScroll < 700) return; // our own centring, not the finger
+        if (!userScrolling) return; // only a finger on the row moves the card; our own centring and the row collapsing do not
         clearTimeout(scrubT);
         scrubT = setTimeout(commit, 160);
       },
@@ -265,7 +291,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   }
   return () => {
     dead = true;
-    [timer, finishT, jumpT, scrubT].forEach(clearTimeout);
+    [timer, finishT, jumpT, scrubT, hideT].forEach(clearTimeout);
   };
 }
 

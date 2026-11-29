@@ -1,0 +1,74 @@
+// Platform: the big Browse card (owner picks v49: Gallery, then the Poster layout).
+// Grid view, Search and Filters sit behind the ⋯. The old Platform home (Continue card, Departures, Logbook) is the Lines tab now.
+import { S, startNewChat } from '../store.js';
+import { tabbar, toast, openMenu, emptySign } from '../ui.js';
+import { icon } from '../icons.js';
+import { browseHTML, mountBrowse, openDetail } from './browse.js';
+import { browseEntries, filterSheet, filtersOn, resetFilters, currentSort, SORTS, askSearch } from './lines.js';
+
+let seenId = ''; // the card you were on, so coming back (or changing a filter) keeps your place
+
+export function platformView() {
+  const body = () => {
+    const anyone = S.characters.some((c) => !c.hidden) || S.interchanges.some((x) => !x.hidden);
+    if (!anyone) return emptySign('No lines yet', 'Create your first character, or import a card.', `<a class="pill press" href="#/edit/new">New line</a>`, 'Platform');
+    const items = browseEntries();
+    return items.length
+      ? browseHTML(items, SORTS.find(([k]) => k === currentSort())?.[1] || '')
+      : `<div class="pf-none"><p>Nobody matches these filters.</p><button type="button" class="pill press" id="pfReset">Reset filters</button></div>`;
+  };
+  const html = `<div class="screen pf">
+    <button type="button" class="pf-more press" id="pfMore" aria-haspopup="menu" aria-label="More: grid view, search and filters">${icon('more', 22)}<em class="pf-dot" aria-hidden="true"${filtersOn() ? '' : ' hidden'}></em></button>
+    <div class="pf-body" id="pfBody">${body()}</div>
+  </div>${tabbar('home')}`;
+
+  let unBr = null;
+  return {
+    html,
+    depth: 0,
+    unmount() {
+      unBr?.();
+    },
+    mount(root) {
+      const holder = root.querySelector('#pfBody');
+      const dot = root.querySelector('.pf-dot');
+      const draw = () => {
+        unBr?.();
+        unBr = null;
+        holder.innerHTML = body();
+        dot.hidden = !filtersOn();
+        const items = browseEntries();
+        if (!holder.querySelector('.bw')) return;
+        unBr = mountBrowse(holder, items, {
+          start: Math.max(0, items.findIndex((x) => x.id === seenId)),
+          onMove: (it) => (seenId = it.id),
+          sortLabel: SORTS.find(([k]) => k === currentSort())?.[1],
+          openCard: (it, el) =>
+            openDetail(it, el, {
+              onContinue: (x) => (location.hash = `#/chat/${x.id}`),
+              onNew: async (x) => {
+                const c = await startNewChat(x.id);
+                location.hash = `#/chat/${c.id}`;
+                toast(`New chat with ${x.name}. Your other chats are under Chats.`, { ms: 2400 });
+              },
+            }),
+        });
+      };
+      draw();
+      holder.addEventListener('click', (e) => {
+        if (!e.target.closest('#pfReset')) return;
+        resetFilters();
+        seenId = '';
+        draw();
+      });
+      root.querySelector('#pfMore').addEventListener('click', (e) => {
+        openMenu(e.currentTarget, [
+          { icon: 'card', label: 'Grid view', on: () => (location.hash = '#/lines/all') },
+          { icon: 'search', label: 'Search', on: () => (askSearch(), (location.hash = '#/lines/all')) },
+          '-',
+          { icon: 'sliders', label: filtersOn() ? 'Filters · on' : 'Filters', on: () => filterSheet(draw, true) },
+        ]);
+      });
+    },
+  };
+}

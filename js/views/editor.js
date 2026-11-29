@@ -242,7 +242,7 @@ export function editorView(id) {
       ])
     );
 
-    // Hide: off Platform and Lines with all their chats; Lines › All › Hidden brings them back.
+    // Hide: off Platform and Lines with all their chats; Platform › ⋯ › Grid view › Hidden brings them back.
     $('#hideBtn')?.addEventListener('click', async () => {
       // Changes only the saved character's hidden flag; whatever is being edited here stays.
       const flip = async (on) => {
@@ -253,7 +253,7 @@ export function editorView(id) {
       };
       const on = !character(d.id)?.hidden;
       await flip(on);
-      toast(on ? `${d.name || 'Character'} hidden · find them under Lines › All › Hidden` : `${d.name || 'Character'} is back on Lines`, on ? { ms: 6500, action: 'Undo', onAction: () => flip(false) } : {});
+      toast(on ? `${d.name || 'Character'} hidden · find them in Platform › ⋯ › Grid view › Hidden` : `${d.name || 'Character'} is back on Lines`, on ? { ms: 6500, action: 'Undo', onAction: () => flip(false) } : {});
     });
 
     $('#delBtn')?.addEventListener('click', async () => {
