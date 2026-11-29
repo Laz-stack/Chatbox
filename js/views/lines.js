@@ -69,7 +69,7 @@ export function browseEntries() {
     .map((c) => {
       const n = shownChats(c.id).length;
       const color = c.line?.color || '#2EAA67';
-      return { kind: 'char', id: c.id, name: c.name, tagline: cleanTagline(c.tagline, c.name) || 'No tagline', color, img: c.avatarImage || null, fallback: artOf({ ...c, avatarImage: null }), n, when: n ? whenText(c.id, n) : 'new', added: c.createdAt || 0, lastAt: n ? lastAt(c.id) : 0 };
+      return { kind: 'char', id: c.id, name: c.name, tagline: cleanTagline(c.tagline, c.name) || 'No tagline', color, img: c.avatarImage || null, fallback: artOf({ ...c, avatarImage: null }).replace('xMidYMid slice', 'xMidYMin slice'), n, when: n ? whenText(c.id, n) : 'new', added: c.createdAt || 0, lastAt: n ? lastAt(c.id) : 0 };
     });
   const groups = S.interchanges
     .filter((x) => !x.hidden)
