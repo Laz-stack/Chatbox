@@ -11,6 +11,7 @@ const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mod = (i, n) => ((i % n) + n) % n;
 const count = (n) => (n ? `${n} chat${n === 1 ? '' : 's'}` : 'No chats yet');
 const FAN_MIN = 4; // below this the arrows are enough
+const TOKEN = Math.random().toString(36).slice(2); // marks the history entry this page load pushed for its fan
 
 // The picture of a card: its own, or the built-in face / initial / group mosaic the entry supplies.
 const art = (it) => (it.img ? `<img src="${esc(it.img)}" alt="" decoding="async" draggable="false">` : it.fallback);
@@ -22,8 +23,8 @@ export function browseHTML(items, label) {
   return `<section class="bw" aria-roledescription="carousel" aria-label="Browse characters">
     <div class="bw-deck" id="bwDeck" role="group" aria-label="Characters">${[-1, 0, 1].map((s) => `<div class="bw-c" data-slot="${s}"></div>`).join('')}</div>
     <div class="bw-meta" id="bwMeta"><h3 class="bw-name" id="bwName"></h3><p class="bw-tag" id="bwTag"></p><p class="bw-last"><i aria-hidden="true" id="bwDot"></i><span id="bwLast"></span></p></div>
-    ${n < 2 ? '' : `<div class="bw-rail" id="bwRail"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character">${icon('back', 18)}</button>${n >= FAN_MIN ? `<button type="button" class="bw-grab press" id="bwGrab" aria-haspopup="listbox" aria-label="Open all ${n} characters"><svg width="14" height="9" viewBox="0 0 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 7.5L7 2l5.5 5.5"/></svg><span>${n} characters</span></button>` : ''}<button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"><span style="display:grid;transform:scaleX(-1)">${icon('back', 18)}</span></button></div>`}
-    ${n >= FAN_MIN ? `<div class="bw-fan" id="bwFan" hidden><div class="bw-fh"><span class="bw-fpos" id="bwFpos" aria-hidden="true"></span><button type="button" class="bw-fx press" id="bwFx">Close</button></div><div class="bw-frow" id="bwFrow" role="listbox" aria-label="All characters"></div></div>` : ''}
+    ${n < 2 ? '' : `<div class="bw-rail" id="bwRail"><button type="button" class="bw-arr press" id="bwPrev" aria-label="Previous character">${icon('back', 18)}</button>${n >= FAN_MIN ? `<button type="button" class="bw-grab press" id="bwGrab" aria-haspopup="listbox" aria-expanded="false" aria-label="Open all ${n} characters"><svg width="14" height="9" viewBox="0 0 14 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 7.5L7 2l5.5 5.5"/></svg><span>${n} characters</span></button>` : ''}<button type="button" class="bw-arr press" id="bwNext" aria-label="Next character"><span style="display:grid;transform:scaleX(-1)">${icon('back', 18)}</span></button></div>`}
+    ${n >= FAN_MIN ? `<div class="bw-fan" id="bwFan" hidden><div class="bw-fh"><span class="bw-fpos" id="bwFpos" aria-hidden="true"></span><button type="button" class="bw-fx press" id="bwFx">Close</button></div><div class="bw-frow" id="bwFrow" role="listbox" aria-label="All characters" aria-orientation="horizontal"></div></div>` : ''}
     <p class="vh" id="bwLive" aria-live="polite" aria-atomic="true"></p>
     <p class="vh">${label ? `Sorted: ${esc(label)}` : ''}</p></section>`;
 }
@@ -47,6 +48,18 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   const itemAt = (slot) => items[mod(idx + slot, n)];
 
   // ---------- the big card ----------
+  const tpl = new Map(); // index -> a ready-made picture node (parsed once, cloned per use)
+  const artNode = (i) => {
+    let t = tpl.get(i);
+    if (!t) {
+      t = document.createElement('span');
+      t.className = 'bw-art';
+      t.innerHTML = art(items[i]);
+      tpl.set(i, t);
+      if (tpl.size > 9) tpl.delete(tpl.keys().next().value);
+    }
+    return t.cloneNode(true);
+  };
   const fill = () => {
     const had = deck.contains(document.activeElement);
     slots.forEach((el) => {
@@ -58,10 +71,18 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       const it = items[i];
       el.style.setProperty('--c', it.color);
       el.hidden = n === 1 && slot !== 0;
-      el.innerHTML =
-        slot === 0
-          ? `<button type="button" class="bw-open" aria-label="Open ${esc(it.name)}"><span class="bw-art">${art(it)}</span></button>`
-          : `<span class="bw-art" aria-hidden="true">${art(it)}</span>`;
+      const a = artNode(i);
+      if (slot === 0) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'bw-open';
+        btn.setAttribute('aria-label', `Open ${it.name}`);
+        btn.appendChild(a);
+        el.replaceChildren(btn);
+      } else {
+        a.setAttribute('aria-hidden', 'true');
+        el.replaceChildren(a);
+      }
     });
     if (had) deck.querySelector('.bw-open')?.focus({ preventScroll: true });
   };
@@ -99,18 +120,27 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   // Screen readers hear the name once it settles, not every card that flies past.
   const announce = () => {
     clearTimeout(liveT);
+    if (fan && fan.contains(document.activeElement) && fopen) return; // the focused option already says it
     liveT = setTimeout(() => !dead && (live.textContent = `${items[idx].name}, ${idx + 1} of ${n}`), 350);
   };
-  const setIdx = (i, swap) => {
+  let stale = false; // the three big cards are redrawn once the fan settles, not on every card that flies past
+  const setIdx = (i, swap, lazy) => {
     i = mod(i, n);
-    if (i === idx) return;
-    idx = i;
+    if (i === idx && !stale) return;
+    if (i !== idx) {
+      idx = i;
+      setMeta(swap);
+      announce();
+      onMove?.(items[idx]);
+    }
     off = 0;
+    if (lazy) {
+      stale = true;
+      return;
+    }
+    stale = false;
     fill();
     place(false);
-    setMeta(swap);
-    announce();
-    onMove?.(items[idx]);
   };
 
   // Move by d cards (looped): slide, then re-deal the three cards and put them back at rest.
@@ -204,6 +234,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   const PER = 48; // px of finger travel per card
   const VIS = 5; // cards shown each side
   const fcs = new Map(); // index -> element, made when first needed
+  const fpos = sec.querySelector('#bwFpos');
   const fcFor = (i) => {
     let el = fcs.get(i);
     if (!el) {
@@ -214,6 +245,8 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       el.setAttribute('role', 'option');
       el.tabIndex = -1;
       el.setAttribute('aria-label', it.name);
+      el.setAttribute('aria-posinset', String(i + 1));
+      el.setAttribute('aria-setsize', String(n));
       el.dataset.i = i;
       el.style.setProperty('--c', it.color);
       el.innerHTML = `<span class="bw-fp">${thumb(it)}</span>`;
@@ -252,9 +285,9 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     fcs.forEach((el, i) => {
       if (!shown.has(i) || Math.abs(mod(i - f + n / 2, n) - n / 2) > VIS + 0.5) el.hidden = true;
     });
-    fan.querySelector('#bwFpos').textContent = `${cur + 1} / ${n}`;
+    fpos.textContent = `${cur + 1} / ${n}`;
   };
-  const scrubTo = () => setIdx(Math.round(f));
+  const scrubTo = () => setIdx(Math.round(f), false, fast);
   const stopMotion = () => {
     cancelAnimationFrame(fanAnim);
     cancelAnimationFrame(coastRaf);
@@ -315,11 +348,20 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     sec.classList.add('fan-open');
     rail?.setAttribute('inert', '');
     layoutFan(false);
-    fcs.forEach((el) => (el.style.opacity = '0'));
-    requestAnimationFrame(() => requestAnimationFrame(() => !dead && fopen && layoutFan(true)));
+    fcs.forEach((el) => {
+      el.style.transition = 'none';
+      el.style.opacity = '0';
+      el.style.transform = 'translate(0, 40px) scale(.5)';
+    });
+    void fan.offsetWidth; // start the pop from the stacked pose
+    requestAnimationFrame(() => !dead && fopen && layoutFan(true));
     unreg = registerOverlay(() => closeFan(false, true)); // the screen changed underneath
+    document.addEventListener('keydown', onDocKey);
+    addEventListener('resize', onResize);
+    sec.querySelector('#bwGrab')?.setAttribute('aria-expanded', 'true');
+    if (pageScrolls()) fan.scrollIntoView({ block: 'end' });
     try {
-      history.pushState({ bwFan: 1 }, '', location.href); // the back button closes the fan first
+      history.pushState({ bwFan: TOKEN }, '', location.href); // the back button closes the fan first
       pushed = true;
     } catch {}
     setTimeout(() => fopen && fan.querySelector('.bw-fc.sel')?.focus({ preventScroll: true }), 80);
@@ -332,9 +374,12 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     fast = false;
     unreg();
     unreg = () => {};
+    document.removeEventListener('keydown', onDocKey);
+    removeEventListener('resize', onResize);
+    sec.querySelector('#bwGrab')?.setAttribute('aria-expanded', 'false');
     if (pushed) {
       pushed = false;
-      if (history.state?.bwFan) {
+      if (history.state?.bwFan === TOKEN) {
         popping = true;
         history.back();
       }
@@ -355,6 +400,9 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     if (refocus) sec.querySelector('#bwGrab')?.focus({ preventScroll: true });
   }
   let popping = false;
+  const pageScrolls = () => document.scrollingElement.scrollHeight > innerHeight + 4; // short screens: the page scrolls
+  const onDocKey = (e) => e.key === 'Escape' && fopen && (e.preventDefault(), closeFan(true));
+  const onResize = () => fopen && closeFan(false);
   const onPop = () => {
     if (popping) {
       popping = false;
@@ -366,6 +414,12 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     }
   };
   addEventListener('popstate', onPop);
+  if (history.state?.bwFan) {
+    try {
+      if (history.state.bwFan === TOKEN) history.back(); // came back onto our own old fan entry: step over it
+      else history.replaceState(null, '', location.href); // left over from before a reload
+    } catch {}
+  }
 
   if (fan) {
     sec.querySelector('#bwGrab')?.addEventListener('click', () => (justSwiped ? 0 : openFan()));
@@ -381,7 +435,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
         uy = e.clientY;
       });
       z.addEventListener('pointermove', (e) => {
-        if (e.pointerId !== upid || fopen) return;
+        if (e.pointerId !== upid || fopen || pageScrolls()) return;
         const dy = e.clientY - uy, dx = e.clientX - ux;
         if (dy <= -24 && -dy > Math.abs(dx) * 1.5) {
           upid = null;
@@ -395,9 +449,20 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       z.addEventListener('pointercancel', end);
     });
     // Using the fan: sideways scrolls (and keeps its speed when you let go), down closes, a tap on a picture lands on it.
+    let handled = false; // the pointer already dealt with this tap
+    const land = (i) => {
+      const k = mod(i - f + n / 2, n) - n / 2;
+      tween(f + k, 300, () => (closeT = setTimeout(() => closeFan(true), reduce() ? 0 : 140)));
+    };
+    frow.addEventListener('click', (e) => {
+      // a screen reader or switch activating a picture sends only a click
+      if (handled) return;
+      const el = e.target.closest('.bw-fc');
+      if (el) land(+el.dataset.i);
+    });
     let fid = null, fx0 = 0, fy0 = 0, ff0 = 0, fmoved = false, flastX = 0, flastT = 0, fv = 0;
     fan.addEventListener('pointerdown', (e) => {
-      if (!fopen || e.button || e.target.closest('#bwFx')) return;
+      if (!fopen || e.button || e.target.closest('#bwFx') || fid !== null) return;
       if (gripGuard(e.clientX)) return;
       fid = e.pointerId;
       fx0 = flastX = e.clientX;
@@ -429,14 +494,15 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     const fend = (e, cancelled) => {
       if (e.pointerId !== fid) return;
       fid = null;
+      if (cancelled && !fmoved) return;
+      handled = true;
+      setTimeout(() => (handled = false), 400);
       const dy = e.clientY - fy0, dx = e.clientX - fx0;
       fast = false;
       if (!fmoved) {
         const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.bw-fc');
         if (el) {
-          const i = +el.dataset.i;
-          const k = mod(i - f + n / 2, n) - n / 2;
-          tween(f + k, 300, () => (closeT = setTimeout(() => closeFan(true), reduce() ? 0 : 140)));
+          land(+el.dataset.i);
         } else if (!e.target.closest('.bw-fh')) closeFan(true);
         return;
       }
@@ -484,6 +550,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   place(false);
   setMeta(false);
   announce();
+  if (n >= FAN_MIN) (window.requestIdleCallback || ((fn) => setTimeout(fn, 600)))(() => items.forEach((it) => it.img && small(it.img, 120)));
   return () => {
     dead = true;
     stopMotion();
@@ -492,7 +559,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
     if (fopen) {
       fopen = false;
       unreg();
-      if (pushed && history.state?.bwFan) history.back();
+      if (pushed && history.state?.bwFan === TOKEN) history.back();
     }
   };
 }

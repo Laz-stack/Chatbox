@@ -2597,6 +2597,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
   .pf-body, .bw { flex: none; }
   .bw-deck { flex: none; height: 300px; min-height: 0; }
   .bw-meta { min-height: 0; padding-bottom: 6px; }
+  .bw-meta, .bw-rail { touch-action: pan-y; } /* the page scrolls here, so a swipe up must scroll it */
 }
 
 /* The fan (Dial): swipe up under the name; the card and the name make room, the pictures sit on a flat baseline above the tab bar */
@@ -2611,7 +2612,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .bw.fan-open .bw-rail { opacity: 0; pointer-events: none; transition: opacity .2s ease; }
 .bw-fan { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fan-h); z-index: 6; touch-action: none; }
 .bw-fan[hidden] { display: none; }
-.bw-fh { position: absolute; left: 0; right: 0; top: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+.bw-fh { z-index: 200; position: absolute; left: 0; right: 0; top: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
 .bw-fpos { font: 700 13px/1 var(--font); color: var(--soft); font-variant-numeric: tabular-nums; }
 .bw-fx { position: relative; height: 30px; padding: 0 14px; border-radius: 15px; background: var(--plate); color: var(--white); font: 800 12px/1 var(--font); }
 .bw-fx::after { content: ''; position: absolute; inset: -8px; }
