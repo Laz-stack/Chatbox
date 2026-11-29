@@ -41,7 +41,8 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
   let settling = false;
   let timer = 0, finishT = 0, jumpT = 0, scrubT = 0;
   let dead = false;
-  const step = () => (deck.querySelector('.bw-c')?.offsetWidth || 276) + 18;
+  // The neighbours sit close behind the card (they are smaller), so a blurred sliver of each shows at the sides.
+  const step = () => Math.round((deck.querySelector('.bw-c')?.offsetWidth || 276) * 0.935 + 12);
   const itemAt = (slot) => items[mod(idx + slot, n)];
 
   // Re-deal the three cards. A focused card stays focused (the keyboard keeps working).
@@ -67,7 +68,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
       const a = Math.min(1, Math.abs(rel));
       el.style.transition = animate && !reduce() ? 'transform .5s cubic-bezier(.16,1,.3,1), filter .5s ease, opacity .5s ease' : 'none';
       el.style.transform = `translateX(${rel * w}px) scale(${1 - a * 0.14})`;
-      el.style.filter = reduce() || a < 0.02 ? 'none' : `blur(${(a * 5).toFixed(1)}px)`;
+      el.style.filter = reduce() || a < 0.02 ? 'none' : `blur(${(a * 6).toFixed(1)}px)`;
       el.style.opacity = String(1 - Math.min(1, a) * 0.35);
       el.style.zIndex = String(10 - Math.round(Math.abs(rel) * 2));
       el.style.pointerEvents = Math.abs(rel) < 0.5 ? 'auto' : 'none';
