@@ -6,7 +6,7 @@ import { startImport } from './import.js';
 import { chapterAt } from '../chapters.js';
 import { railHTML, mountRail } from '../herotrain.js';
 
-export function homeView() {
+export function homeView(tab = 'home') {
   const conn = activeConnection();
   const started = departures();
   const featured = started.find((x) => !x.ix)?.c || S.characters.find((c) => !c.hidden) || S.characters[0];
@@ -60,7 +60,7 @@ export function homeView() {
               : `<a class="bd-row press" href="#/chat/${chat.id}" aria-label="Chat with ${esc(c.name)}"><span class="num t">${boardTime(chat.updatedAt)}</span>${avatarBullet(c, 30, '', `dep:${c.id}`)}<span class="bd-tx"><b>${esc(c.name)}</b><span>${esc(plain(named(textOf(lastMessage(chat)), c)) || c.tagline)}</span></span></a>`
         )
         .join('')}<a class="bd-foot press" href="#/lines/recent">All departures ${icon('chev', 14)}</a></div>`
-    : `<div class="board"><div class="bd-head"><span>Departures</span></div><a class="bd-empty press" href="#/lines">No departures yet. Pick a line and say hello. ${icon('chev', 14)}</a></div>`;
+    : `<div class="board"><div class="bd-head"><span>Departures</span></div><a class="bd-empty press" href="#/">No departures yet. Pick a line and say hello. ${icon('chev', 14)}</a></div>`;
 
   // Logbook: starred moments from every chat, each ticket in its character's own colour.
   const log = logbook();
@@ -84,7 +84,7 @@ export function homeView() {
     ${hero}${banner}
     <div class="blk">${board}</div>
     ${logbookHTML}
-  </div>${tabbar('home')}`;
+  </div>${tabbar(tab)}`;
 
   return {
     html,

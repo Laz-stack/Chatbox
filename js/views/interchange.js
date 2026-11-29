@@ -111,13 +111,13 @@ export function interchangeView(id) {
         const b = $('#hideIx');
         b.innerHTML = icon(on ? 'eye' : 'eyeoff');
         b.setAttribute('aria-label', on ? 'Show on Lines' : 'Hide from Platform and Lines');
-        toast(on ? 'Hidden · find it under Lines › All › Hidden' : 'Back on Lines', on ? { ms: 6500, action: 'Undo', onAction: () => $('#hideIx')?.click() } : {});
+        toast(on ? 'Hidden · find it in Platform › ⋯ › Grid view › Hidden' : 'Back on Lines', on ? { ms: 6500, action: 'Undo', onAction: () => $('#hideIx')?.click() } : {});
       });
       $('#delIx')?.addEventListener('click', async () => {
         if (!(await confirmSheet({ title: 'Delete this interchange?', body: 'This removes the group chat. The characters themselves stay.', ok: 'Delete', danger: true }))) return;
         await deleteInterchange(d.id);
         toast('Interchange deleted');
-        location.hash = '#/lines';
+        location.hash = '#/lines/interchanges';
       });
     },
   };

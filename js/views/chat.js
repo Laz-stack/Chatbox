@@ -90,6 +90,16 @@ const awaySpan = (ms) => {
   return d < 7 ? `${d} day${d === 1 ? '' : 's'}` : d < 14 ? 'a week' : `${Math.round(d / 7)} weeks`;
 };
 
+// The Platform or Lines screen this chat was opened from.
+const listBack = () => {
+  try {
+    const h = sessionStorage.getItem('chatbox-list-back');
+    return h && /^#\/(lines(\/\w+)?)?$/.test(h) ? h : '#/';
+  } catch {
+    return '#/';
+  }
+};
+
 export async function chatView(id, focusId = null) {
   const ix = isInterchangeId(id) ? interchange(id) : null;
   // In an Interchange `ch` stands for the room (title, first member's scene and colour);
@@ -164,7 +174,7 @@ export async function chatView(id, focusId = null) {
   const callName = scene ? 'the scene' : ix ? 'the interchange' : ch.name.length > 14 ? ch.name.split(/\s+/)[0].slice(0, 14) : ch.name;
   const html = `<div class="chat" id="chat" style="--accent:${lineAccent(ch.line?.color)}"><h1 class="vh">${ix ? 'Group chat' : 'Chat with'}: ${esc(ch.name)}</h1>
     <header class="chat-head">
-      ${ibtn('back', 'Back to home', { href: '#/' })}
+      ${ibtn('back', 'Back', { href: listBack() })}
       <button type="button" class="chat-who press" id="whoBtn" aria-haspopup="dialog" aria-label="${esc(ch.name)}: chat details">${ix ? groupAvatar(ix, 36) : avatarBullet(ch, 36, '', `head:${ch.id}`)}<span class="who-tx"><span class="who-n">${esc(ch.name)}</span><span class="who-s"><span class="who-meta" id="meta"><span class="dot${conn0?.provider === 'demo' ? ' demo' : ''}" id="connDot"></span><span class="ell" id="connName">${esc(connText(conn0))}</span><span id="tokPill" ${S.settings.showCounter ? '' : 'hidden'}>· <span class="num" id="tokN">…</span> tok</span><span id="noteWrap" ${!ix && chat.notes.length ? '' : 'hidden'}>· ${icon('pin', 12)}<span id="noteN">${chat.notes.length}</span></span></span><span id="status" hidden></span></span></span></button>
       <button type="button" class="ck-chip press num" id="clockBtn" ${clockOn(chat) ? '' : 'hidden'} aria-haspopup="dialog" aria-label="Story time">${clockOn(chat) ? chipText(chat.clock) : ''}</button>
       <button type="button" class="snd-btn press" id="sndBtn" hidden aria-haspopup="dialog" aria-label="Sound"><span class="snd-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>

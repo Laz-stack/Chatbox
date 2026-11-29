@@ -2,6 +2,7 @@
 import { keepData } from './db.js';
 import { load, loadedOk } from './store.js';
 import { homeView } from './views/home.js';
+import { platformView } from './views/platform.js';
 import { chatView } from './views/chat.js';
 import { editorView } from './views/editor.js';
 import { settingsView, personasView, personaView, backupView } from './views/settings.js';
@@ -29,9 +30,9 @@ const view = (mod) =>
 // Once the app is idle, fetch those screens in the background so they also work offline later.
 (window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(() => LAZY.forEach((m) => import(`./views/${m}.js`).catch(() => {})));
 const routes = [
-  [/^#?\/?$/, () => homeView()],
+  [/^#?\/?$/, () => platformView()],
   [/^#\/chat\/([^/]+)(?:\/m\/([^/]+))?$/, (id, m) => chatView(decodeURIComponent(id), m && decodeURIComponent(m))],
-  [/^#\/lines(?:\/(\w+))?$/, (f) => linesView(f)],
+  [/^#\/lines(?:\/(\w+))?$/, (f) => (f ? linesView(f) : homeView('lines'))], // bare Lines = the old Platform home
   [/^#\/fares$/, async () => (await view('fares')).faresView()],
   [/^#\/lore$/, async () => (await view('lore')).loreListView()],
   [/^#\/lore\/book\/(.+)$/, async (k) => (await view('lore')).loreBookView(k)],
@@ -155,6 +156,11 @@ async function render() {
   const listy = (k) => k === 'home' || k === 'lines';
   const shared = (listy(lastKind) && kind === 'chat') || (lastKind === 'chat' && listy(kind));
   lastKind = kind;
+  if (kind === 'home' || kind === 'lines') {
+    try {
+      sessionStorage.setItem('chatbox-list-back', location.hash || '#/');
+    } catch {}
+  }
   document.body.dataset.route = kind;
   clearStaleToasts();
   closeOverlays();
