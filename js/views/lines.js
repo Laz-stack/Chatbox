@@ -1,6 +1,7 @@
 // Lines: every character (and later every Interchange), all departures, the full Logbook,
 // and a search across names, taglines and every message in every chat.
-import { S, textOf, named, hasStarted, departures, logbook, character, lastMessage, interchange, latestChat, chatsFor, hiddenChats, setHidden, deleteChat, deleteCharacter, deleteInterchange } from '../store.js';
+import { S, textOf, named, hasStarted, departures, logbook, character, lastMessage, interchange, latestChat, chatsFor, hiddenChats, setHidden, deleteChat, deleteCharacter, deleteInterchange, startNewChat } from '../store.js';
+import { browseHTML, mountBrowse, openDetail } from './browse.js';
 import { esc, ago, agoLong, plain, inkOn, debounce, formatMessage, cleanTagline } from '../util.js';
 import { title2, avatarBullet, tabbar, icon, groupAvatar, emptySign, toast, confirmSheet, openSheet, openMenu } from '../ui.js';
 import { faceSVG } from '../avatar.js';
@@ -18,8 +19,26 @@ const FILTERS = [
 export const isNarrator = (c) => !!(c.narrator || (c.source?.story && c.name === c.source.story));
 // ---------- Picture cards (owner pick v47: poster grid, Last ride, tags and a tag filter) ----------
 let tagPick = []; // tags picked in Filters, kept while the app is open
+let tagNot = []; // tags that must NOT be there
+let nameQ = ''; // Browse: part of a name
+let sortBy = 'name'; // Browse: name | recent | added
+const SORTS = [['name', 'A to Z'], ['recent', 'Recent chat'], ['added', 'Recently added']];
+const viewMode = () => {
+  try {
+    return localStorage.getItem('chatbox-lines-view') === 'browse' ? 'browse' : 'grid'; // Lines still opens on the picture grid
+  } catch {
+    return 'grid';
+  }
+};
+const setViewMode = (m) => {
+  try {
+    localStorage.setItem('chatbox-lines-view', m);
+  } catch {}
+};
+const filtering = () => !!(tagPick.length || tagNot.length);
 const tagsOf = (x) => [...new Set((Array.isArray(x?.tags) ? x.tags : []).map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean))];
-const tagMatch = (x) => tagPick.every((t) => tagsOf(x).some((y) => y.toLowerCase() === t.toLowerCase()));
+const hasTag = (x, t) => tagsOf(x).some((y) => y.toLowerCase() === t.toLowerCase());
+const tagMatch = (x) => tagPick.every((t) => hasTag(x, t)) && !tagNot.some((t) => hasTag(x, t));
 const lastAt = (id) => latestChat(id)?.updatedAt || 0;
 const whenText = (id, n) => (n ? (ago(lastAt(id)) === 'now' ? 'just now' : `${ago(lastAt(id))} ago`) : 'new');
 // Card pictures are the character's own picture as saved (no smaller copy): the browser scales it
@@ -53,8 +72,38 @@ function lastRide() {
   return `<h2 class="ln-sec">Last ride</h2><a class="ride press" href="#/chat/${encodeURIComponent(d.chat.id)}" style="--c:${col}" aria-label="Continue with ${esc(name)}">${art}<span class="ride-fade" aria-hidden="true"></span><span class="ride-band" aria-hidden="true"></span><span class="ride-tx"><span class="ride-k">${esc(ago(d.chat.updatedAt) === 'now' ? 'just now' : agoLong(d.chat.updatedAt))}</span><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="ride-go">Continue${icon('chev', 14)}</span></a>`;
 }
 const posterSec = (title, n, cards, of = 0) => (n ? `<h2 class="ln-sec">${title}<span class="num">${of ? `${n} of ${of}` : n}</span></h2><div class="pst-grid">${cards}</div>` : '');
-const filterRow = () =>
-  `<div class="ln-frow"><button type="button" class="ln-fbtn press" id="lnFilt" aria-haspopup="dialog">Filters${tagPick.length ? `<em>${tagPick.length}</em>` : ''}</button></div>${tagPick.length ? `<div class="ln-picked">${tagPick.map((t) => `<button type="button" class="ln-pk press" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}<button type="button" class="ln-pk reset press" data-untag="*">Reset</button></div>` : ''}`;
+const filterCount = (browse) => tagPick.length + tagNot.length + (browse && nameQ.trim() ? 1 : 0);
+const filterRow = (browse) =>
+  `<div class="ln-frow"><div class="ln-seg" role="group" aria-label="View"><button type="button" class="press" data-view="grid" aria-pressed="${!browse}">Grid</button><button type="button" class="press" data-view="browse" aria-pressed="${!!browse}">Browse</button></div><button type="button" class="ln-fbtn press" id="lnFilt" aria-haspopup="dialog">Filters${filterCount(browse) ? `<em>${filterCount(browse)}</em>` : ''}</button></div>${
+    filterCount(browse)
+      ? `<div class="ln-picked">${browse && nameQ.trim() ? `<button type="button" class="ln-pk press" data-unname="1" aria-label="Remove name filter ${esc(nameQ.trim())}">Name: ${esc(nameQ.trim())}<i aria-hidden="true">✕</i></button>` : ''}${tagPick.map((t) => `<button type="button" class="ln-pk press" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}${tagNot.map((t) => `<button type="button" class="ln-pk not press" data-untag="!${esc(t)}" aria-label="Remove excluded tag ${esc(t)}">not ${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}<button type="button" class="ln-pk reset press" data-untag="*">Reset</button></div>`
+      : ''
+  }`;
+
+// ---------- Browse entries: every shown character and group, as one card each ----------
+function browseEntries() {
+  const low = nameQ.trim().toLowerCase();
+  const chars = S.characters
+    .filter((c) => !c.hidden && tagMatch(c) && (!low || c.name.toLowerCase().includes(low)))
+    .map((c) => {
+      const n = shownChats(c.id).length;
+      const color = c.line?.color || '#2EAA67';
+      return { kind: 'char', id: c.id, name: c.name, tagline: cleanTagline(c.tagline, c.name) || 'No tagline', color, img: c.avatarImage || null, fallback: artOf({ ...c, avatarImage: null }), n, when: n ? whenText(c.id, n) : 'new', added: c.createdAt || 0, lastAt: n ? lastAt(c.id) : 0 };
+    });
+  const groups = S.interchanges
+    .filter((x) => !x.hidden)
+    .map((x) => interchange(x.id))
+    .filter((ix) => ix && tagMatch(ix) && (!low || ix.title.toLowerCase().includes(low)))
+    .map((ix) => {
+      const chat = latestChat(ix.id);
+      const n = chat && chat.messages.some((m) => m.role === 'user') ? 1 : 0;
+      return { kind: 'ix', id: ix.id, name: ix.title, tagline: ix.people.map((p) => p.name).join(', '), color: '#ECECEC', img: ix.picture || (ix.useScene ? null : ix.cover) || null, fallback: `<span class="pst-mos">${groupAvatar(ix, 400)}</span>`, n, when: n ? whenText(ix.id, 1) : 'not started', added: ix.createdAt || 0, lastAt: n ? lastAt(ix.id) : 0 };
+    });
+  const list = [...chars, ...groups];
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  list.sort(sortBy === 'recent' ? (a, b) => b.lastAt - a.lastAt || byName(a, b) : sortBy === 'added' ? (a, b) => b.added - a.added || byName(a, b) : byName);
+  return list;
+}
 
 const section = (title, n, rows) => (n ? `<h2 class="ln-sec">${title}<span class="num">${n}</span></h2><div class="index">${rows}</div>` : '');
 
@@ -226,6 +275,7 @@ export function linesView(filter) {
     ...S.characters.filter((c) => c.hidden).map((c) => hidRow('char', c.id, c.name, grey(avatarBullet(c, 40)), 'Character')),
     ...S.interchanges.filter((x) => x.hidden).map((x) => interchange(x.id)).filter(Boolean).map((ix) => hidRow('ix', ix.id, ix.title, `<span class="hid-av">${groupAvatar(ix, 40)}</span>`, 'Group')),
   ];
+  let brItems = [];
   const body = () => {
     if (filter === 'recent') {
       const groups = recentGroups();
@@ -247,6 +297,13 @@ export function linesView(filter) {
       const log = logbook();
       return log.length ? `<div class="roll">${log.map(starRow).join('')}</div>` : emptySign('Nothing starred yet', 'Long-press a message in a chat and tap Star. It lands here.', '', 'Lines · Starred');
     }
+    // Browse: one big card at a time (owner pick v49).
+    if (viewMode() === 'browse' && (S.characters.some((c) => !c.hidden) || groupsShown().length)) {
+      brItems = browseEntries();
+      const sortLabel = SORTS.find(([k]) => k === sortBy)?.[1];
+      return filterRow(true) + (brItems.length ? browseHTML(brItems, sortLabel) : `<p class="search-none">Nobody matches these filters. Tap Reset to see everyone.</p>`) + fold(hiddenLines());
+    }
+    brItems = [];
     // All: picture cards. Picked tags narrow everything; Last ride steps aside while filtering.
     const groups = groupsShown().filter(tagMatch);
     const chars = sorted.filter((c) => !isNarrator(c) && tagMatch(c));
@@ -254,9 +311,9 @@ export function linesView(filter) {
     const total = chars.length + narr.length + groups.length;
     const newCard = `<a class="pst-new press" href="#/edit/new"><span><i aria-hidden="true">${icon('plus', 22)}</i><b>New line</b><small>Create a character</small></span></a>`;
     return (
-      filterRow() +
-      (tagPick.length ? '' : lastRide()) +
-      (tagPick.length
+      filterRow(false) +
+      (filtering() ? '' : lastRide()) +
+      (filtering()
         ? (total ? '' : `<p class="search-none">No character has all of these tags. Tap Reset to see everyone.</p>`) +
           posterSec('Characters', chars.length, chars.map(poster).join(''), S.characters.filter((c) => !c.hidden && !isNarrator(c)).length) +
           posterSec('One narrator', narr.length, narr.map(poster).join(''), S.characters.filter((c) => !c.hidden && isNarrator(c)).length) +
@@ -288,18 +345,43 @@ export function linesView(filter) {
       const results = root.querySelector('#results');
       const chips = root.querySelector('.chips-f');
       let base = results.innerHTML;
+      let unBr = null;
+      let brAt = 0; // which card Browse shows, kept across a redraw that changes nothing about the list
+      const drawBrowse = () => {
+        unBr?.();
+        unBr = null;
+        if (filter !== 'all' || !brItems.length || !results.querySelector('.bw')) return;
+        unBr = mountBrowse(results, brItems, {
+          start: brAt,
+          sortLabel: SORTS.find(([k]) => k === sortBy)?.[1],
+          openCard: (it, el) =>
+            openDetail(it, el, {
+              onContinue: (x) => (location.hash = `#/chat/${x.id}`),
+              onNew: async (x) => {
+                const c = await startNewChat(x.id);
+                location.hash = `#/chat/${c.id}`;
+                toast(`New chat with ${x.name}. Your other chats are under Chats.`, { ms: 2400 });
+              },
+            }),
+        });
+      };
       // After a hide, delete or show: redraw the list, or the search results if a search is showing.
       const redraw = () => {
         base = `<div class="blk-tight">${body()}</div>`;
         const q = input.value.trim();
         results.innerHTML = q ? searchResults(q) : base;
+        if (!q) drawBrowse();
       };
+      drawBrowse();
       bindSwipes(results, redraw);
       bindCards(root, results, redraw);
       const run = debounce(() => {
         const q = input.value.trim();
         chips.hidden = q.length > 0;
+        unBr?.();
+        unBr = null;
         results.innerHTML = q.length ? searchResults(q) : base;
+        if (!q.length) drawBrowse();
       }, 120);
       input.addEventListener('input', run);
       // Fade the chip row's right edge while there are more chips to scroll to.
@@ -320,12 +402,29 @@ function bindCards(root, results, redraw) {
   results.addEventListener('click', (e) => {
     const un = e.target.closest('[data-untag]');
     if (un) {
-      tagPick = un.dataset.untag === '*' ? [] : tagPick.filter((t) => t !== un.dataset.untag);
+      const v = un.dataset.untag;
+      if (v === '*') (tagPick = []), (tagNot = []), (nameQ = '');
+      else if (v.startsWith('!')) tagNot = tagNot.filter((t) => t !== v.slice(1));
+      else tagPick = tagPick.filter((t) => t !== v);
       redraw();
       results.querySelector('#lnFilt')?.focus();
       return;
     }
-    if (e.target.closest('#lnFilt')) filterSheet(redraw);
+    if (e.target.closest('[data-unname]')) {
+      nameQ = '';
+      redraw();
+      results.querySelector('#lnFilt')?.focus();
+      return;
+    }
+    const vw = e.target.closest('[data-view]');
+    if (vw) {
+      if (vw.getAttribute('aria-pressed') === 'true') return;
+      setViewMode(vw.dataset.view);
+      redraw();
+      results.querySelector(`[data-view="${vw.dataset.view}"]`)?.focus();
+      return;
+    }
+    if (e.target.closest('#lnFilt')) filterSheet(redraw, viewMode() === 'browse');
   });
   // Long-press (or right-click / the menu key) on a card: Hide or Delete, as a swipe does on a row.
   let t = null;
@@ -397,7 +496,7 @@ async function act(kind, id, name, what, redraw) {
   redraw();
   toast(`${name} deleted`);
 }
-function filterSheet(redraw) {
+function filterSheet(redraw, browse = false) {
   const pool = [...S.characters.filter((c) => !c.hidden), ...S.interchanges.filter((x) => !x.hidden).map((x) => interchange(x.id)).filter(Boolean)];
   const counts = new Map();
   // Tags that differ only in case count as one.
@@ -405,24 +504,55 @@ function filterSheet(redraw) {
   for (const x of pool) for (const t of new Set(tagsOf(x).map((y) => y.toLowerCase()))) named.has(t) || named.set(t, tagsOf(x).find((y) => y.toLowerCase() === t)), counts.set(named.get(t), (counts.get(named.get(t)) || 0) + 1);
   const all = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   let pick = [...tagPick];
-  const matches = () => pool.filter((x) => pick.every((t) => tagsOf(x).some((y) => y.toLowerCase() === t.toLowerCase()))).length;
-  const btn = () => (pick.length ? `Show ${matches()}` : 'Show everyone');
+  let not = [...tagNot];
+  let name = nameQ;
+  let sort = sortBy;
+  const matches = () => pool.filter((x) => pick.every((t) => hasTag(x, t)) && !not.some((t) => hasTag(x, t)) && (!browse || !name.trim() || (x.title || x.name || '').toLowerCase().includes(name.trim().toLowerCase()))).length;
+  const btn = () => (pick.length || not.length || (browse && name.trim()) ? `Show ${matches()}` : 'Show everyone');
+  const cloud = (kind, list) => `<div class="ln-cloud" role="group" aria-label="${kind === 'in' ? 'Include tags' : 'Exclude tags'}" data-k="${kind}">${list.map(([t, n]) => `<button type="button" class="ln-cl${kind === 'out' ? ' not' : ''} press" aria-pressed="${(kind === 'in' ? pick : not).includes(t)}" data-t="${esc(t)}">${kind === 'out' ? 'not ' : ''}${esc(t)} <small>${n}</small></button>`).join('')}</div>`;
   openSheet({
     label: 'Filters',
-    html: `<h2 class="sheet-title">Filters</h2><p class="sheet-p">Show characters with every tag you pick. Tags come from imported cards, and you can add your own in a character’s editor.</p>${
-      all.length ? `<div class="ln-cloud" role="group" aria-label="Tags">${all.map(([t, n]) => `<button type="button" class="ln-cl press" aria-pressed="${pick.includes(t)}" data-t="${esc(t)}">${esc(t)} <small>${n}</small></button>`).join('')}</div>` : `<p class="sheet-p">No tags yet. Add some in a character’s editor, or import cards that have them.</p>`
+    html: `<h2 class="sheet-title">Filters</h2>${
+      browse
+        ? `<div class="ln-fh">Sort by</div><div class="ln-sorts" role="radiogroup" aria-label="Sort by">${SORTS.map(([k, l]) => `<button type="button" role="radio" class="ln-cl press" aria-checked="${sort === k}" data-sort="${k}">${l}</button>`).join('')}</div><div class="ln-fh"><label for="lnName">Name</label></div><input id="lnName" class="ln-name" type="search" value="${esc(name)}" placeholder="Part of a name" autocomplete="off" enterkeyhint="done">`
+        : ''
+    }${
+      all.length
+        ? `<div class="ln-fh">Has all of these tags</div>${cloud('in', all)}<div class="ln-fh">Leave out anyone with</div>${cloud('out', all)}`
+        : `<p class="sheet-p">No tags yet. Add some in a character’s editor, or import cards that have them.</p>`
     }<div style="height:14px"></div><button type="button" class="btn-primary press" id="lnShow"><span>${btn()}</span></button>`,
     onMount(s, close) {
-      s.querySelector('.ln-cloud')?.addEventListener('click', (e) => {
+      const upd = () => (s.querySelector('#lnShow span').textContent = btn());
+      s.addEventListener('click', (e) => {
+        const so = e.target.closest('[data-sort]');
+        if (so) {
+          sort = so.dataset.sort;
+          s.querySelectorAll('[data-sort]').forEach((b) => b.setAttribute('aria-checked', String(b === so)));
+          return;
+        }
         const b = e.target.closest('[data-t]');
         if (!b) return;
         const t = b.dataset.t;
-        pick = pick.includes(t) ? pick.filter((x) => x !== t) : [...pick, t];
-        b.setAttribute('aria-pressed', String(pick.includes(t)));
-        s.querySelector('#lnShow span').textContent = btn();
+        const out = b.closest('[data-k]').dataset.k === 'out';
+        if (out) {
+          not = not.includes(t) ? not.filter((x) => x !== t) : [...not, t];
+          pick = pick.filter((x) => x !== t); // a tag is either wanted or left out, never both
+        } else {
+          pick = pick.includes(t) ? pick.filter((x) => x !== t) : [...pick, t];
+          not = not.filter((x) => x !== t);
+        }
+        s.querySelectorAll('[data-t]').forEach((x) => x.setAttribute('aria-pressed', String((x.closest('[data-k]').dataset.k === 'out' ? not : pick).includes(x.dataset.t))));
+        upd();
+      });
+      s.querySelector('#lnName')?.addEventListener('input', (e) => {
+        name = e.target.value;
+        upd();
       });
       s.querySelector('#lnShow').addEventListener('click', () => {
         tagPick = pick;
+        tagNot = not;
+        nameQ = name;
+        sortBy = sort;
         close();
         redraw();
         setTimeout(() => document.querySelector('#lnFilt')?.focus(), 340); // after the sheet hands focus back
