@@ -173,6 +173,8 @@ let openCount = 0;
 const openClosers = new Set();
 // Close every open sheet and menu (called when the screen changes underneath them).
 export const closeOverlays = () => [...openClosers].forEach((c) => c());
+// Anything else full-screen (the Browse character view) joins in so a route change closes it too. Returns an undo.
+export const registerOverlay = (close) => (openClosers.add(close), () => openClosers.delete(close));
 
 export function openSheet({ html, label = '', onMount, onClose }) {
   const wrap = document.createElement('div');

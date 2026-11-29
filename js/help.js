@@ -25,6 +25,7 @@ export const INDEX = [
   { kind: 'set', t: 'Lorebook', where: `${DEPOT} › AI`, ic: 'book', w: 'world info entries keys lore', go: '#/lore' },
   { kind: 'set', t: 'Prompts', where: `${DEPOT} › AI`, ic: 'file', w: 'system prompt global instructions jailbreak', go: '#/prompts' },
   { kind: 'set', t: 'Reading text', where: `${DEPOT} › Chat`, ic: 'edit', w: 'font size text colour dialogue narration page paper dark dim texture layout bubbles', go: '#/text' },
+  { kind: 'set', t: 'Browse characters', where: 'Lines › All › Browse', ic: 'card', w: 'browse gallery carousel swipe loop one at a time big picture grid view sort filter name recent chat recently added tags include exclude leave out', go: '#/lines/all' },
   { kind: 'set', t: 'Upright narration', where: 'Reading text › Font', ic: 'edit', w: 'italic italics slanted cursive upright normal letters narration actions', go: '#/text/font' },
   { kind: 'set', t: 'Name colours', where: 'Reading text › Colours (inside a chat)', ic: 'edit', w: 'name colour color character names tags soft calm pastel pick', go: '#/text/colours' },
   { kind: 'set', t: 'Name tag on speech', where: 'Reading text › Help', ic: 'edit', w: 'speech tag speaker name who is talking label pill', go: '#/text/help' },
