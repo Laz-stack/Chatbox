@@ -256,7 +256,12 @@ async function checkForUpdate() {
   if (!builtAt) return void (builtAt = now);
   if (now === builtAt) return;
   offered = true;
-  toast('A new version of Chatbox is ready.', { action: 'Reload', ms: 15000, onAction: () => location.reload() });
+  toast('A new version of Chatbox is ready.', { action: 'Reload', ms: 15000, onAction: () => {
+      try {
+        sessionStorage.setItem('chatbox-keep-route', '1');
+      } catch {}
+      location.reload();
+    } });
 }
 checkForUpdate();
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkForUpdate());
@@ -268,6 +273,11 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 (async () => {
+  // The app always opens on Platform (the Browse card). Only the "Reload" for a new version keeps your place.
+  try {
+    if (sessionStorage.getItem('chatbox-keep-route')) sessionStorage.removeItem('chatbox-keep-route');
+    else if (location.hash && location.hash !== '#/') history.replaceState(null, '', location.pathname + location.search + '#/');
+  } catch {}
   try {
     await load();
     keepData(); // ask the browser not to clear Chatbox's data when space runs low

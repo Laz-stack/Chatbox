@@ -2551,7 +2551,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .bw-open { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; display: block; }
 .bw-open:focus-visible { outline: 3px solid var(--yellow); outline-offset: -3px; }
 .bw-art { position: absolute; inset: 0; display: block; }
-.bw-art img, .bw-art svg { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; display: block; pointer-events: none; -webkit-user-drag: none; }
+.bw-art img, .bw-art svg { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block; pointer-events: none; -webkit-user-drag: none; }
 .bw-art .pst-mos { position: absolute; inset: 0; }
 .bw-art .pst-mos .gav { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
 .bw-deck.bw-swap .bw-c { opacity: .2 !important; filter: blur(6px) !important; transition: opacity .14s ease, filter .14s ease !important; }
@@ -2574,7 +2574,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .bw-th:focus-visible { outline-color: var(--cream); opacity: 1; }
 .bw-th[aria-current='true']:focus-visible { outline-color: var(--yellow); }
 .bw-thp { display: block; width: 100%; height: 100%; border-radius: inherit; overflow: hidden; background: var(--c); position: relative; }
-.bw-thp img, .bw-thp svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; display: block; pointer-events: none; }
+.bw-thp img, .bw-thp svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block; pointer-events: none; }
 .bw-thp .pst-mos { position: absolute; inset: 0; }
 .bw-thp .pst-mos .gav { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
 
@@ -2582,7 +2582,7 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .bw-dp { position: relative; flex: 1 0 52dvh; background: var(--c); }
 .bw-dp::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(to top, var(--bg), transparent); }
 .bw-dart { position: absolute; inset: 0; }
-.bw-dart img, .bw-dart svg { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; display: block; }
+.bw-dart img, .bw-dart svg { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block; }
 .bw-dart .pst-mos { position: absolute; inset: 0; }
 .bw-dart .pst-mos .gav { position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
 .bw-x { position: fixed; z-index: 5; top: calc(14px + var(--safe-t)); left: max(14px, env(safe-area-inset-left, 0px)); width: 44px; height: 44px; border-radius: 50%; background: var(--cream); color: var(--bg); display: grid; place-items: center; }
