@@ -27,6 +27,7 @@ export const INDEX = [
   { kind: 'set', t: 'Reading text', where: `${DEPOT} › Chat`, ic: 'edit', w: 'font size text colour dialogue narration page paper dark dim texture layout bubbles', go: '#/text' },
   { kind: 'set', t: 'Browse characters', where: 'Platform', ic: 'card', w: 'browse gallery carousel swipe loop one at a time big picture poster cards characters home', go: '#/' },
   { kind: 'set', t: 'Grid view, Search and Filters', where: 'Platform › ⋯ (top corner)', ic: 'sliders', w: 'grid view picture cards search filters sort name recent chat recently added tags include exclude leave out hidden', go: '#/lines/all' },
+  { kind: 'set', t: 'Line beside replies', where: 'Reading text › Help', ic: 'edit', w: 'line bar vertical stripe left side speaker colour remove hide replies lines border', go: '#/text/help' },
   { kind: 'set', t: 'Upright narration', where: 'Reading text › Font', ic: 'edit', w: 'italic italics slanted cursive upright normal letters narration actions', go: '#/text/font' },
   { kind: 'set', t: 'Name colours', where: 'Reading text › Colours (inside a chat)', ic: 'edit', w: 'name colour color character names tags soft calm pastel pick', go: '#/text/colours' },
   { kind: 'set', t: 'Name tag on speech', where: 'Reading text › Help', ic: 'edit', w: 'speech tag speaker name who is talking label pill', go: '#/text/help' },
