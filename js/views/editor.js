@@ -37,7 +37,8 @@ export function editorView(id) {
     return c ? `${esc(c.name || c.provider)} · ${esc(c.model)}` : 'Use the active connection';
   };
 
-  const html = `<div class="screen no-tab">
+  const heroPic = () => (d.avatarImage ? `<img class="ed-pic" src="${esc(d.avatarImage)}" alt="">` : avatarTile(d, 150, { radius: 36 }));
+  const html = `<div class="screen no-tab ed-screen">
     ${topbar({
       back: isNew ? '#/' : `#/chat/${d.id}`,
       backIcon: 'x',
@@ -45,38 +46,41 @@ export function editorView(id) {
       title: isNew ? 'New character' : 'Character card',
       right: isNew ? '' : ibtn('download', 'Export this card', { id: 'exportBtn' }),
     })}
-    <div class="stack" style="gap:16px">
-      <div style="display:flex;gap:16px;align-items:center">
-        <div style="position:relative;flex:none">
-          <button type="button" class="avbtn press" id="avBtn" aria-label="Change picture"><span id="heroAv">${avatarTile(d, 112, { radius: 30, rot: -3 })}</span><span class="cam">${icon('cam', 19)}</span></button>
-          <span id="heroBullet" style="position:absolute;left:-8px;top:-8px;pointer-events:none">${bullet(esc(d.line.letter || '?'), d.line.color, null, 40, 'box-shadow:0 0 0 4px var(--bg)')}</span>
-        </div>
-        <div class="stack" style="flex:1;min-width:0;gap:10px">
-          ${field('fName', 'Name', d.name, { ph: 'Their name', attrs: 'maxlength="80" autocomplete="off"' })}
-          ${d.callAs ? field('fCall', 'Name in the story', d.callAs, { ph: 'What the story calls them', attrs: 'maxlength="60" autocomplete="off"' }) : ''}
-          ${field('fTag', 'Tagline', d.tagline, { ph: 'A few words about them', attrs: 'maxlength="80" autocomplete="off"' })}
-          ${field('fTagName', 'Name on speech tags', d.tagName || '', { ph: 'Empty: their name', attrs: 'maxlength="40" autocomplete="off"' })}
-          ${field('fCast', 'Characters in this card', (d.cast || []).map((m) => m.name).join(', '), { ph: 'For a card with several people: Sona, Sascha, Lyra', attrs: 'maxlength="400" autocomplete="off"' })}
-          ${field('fTags', 'Tags', (d.tags || []).join(', '), { ph: 'Female, Magical, Romance', attrs: 'maxlength="200" autocomplete="off"' })}
-        </div>
+    <div class="ed-hero">
+      <button type="button" class="avbtn ed-av press" id="avBtn" aria-label="Change picture"><span id="heroAv">${heroPic()}</span><span class="cam">${icon('cam', 19)}</span></button>
+      <span id="heroBullet" class="ed-bullet">${bullet(esc(d.line.letter || '?'), d.line.color, null, 40, 'box-shadow:0 0 0 4px var(--bg)')}</span>
+      <div class="ed-id">
+        ${field('fName', 'Name', d.name, { ph: 'Their name', attrs: 'maxlength="80" autocomplete="off"' })}
+        ${field('fTag', 'Tagline', d.tagline, { ph: 'A few words', attrs: 'maxlength="80" autocomplete="off"' })}
       </div>
-      <div class="field"><div class="flabel"><span>Line</span><span class="small">The letter and colour on the bullet</span></div>
+    </div>
+    <div class="stack ed-list" style="gap:10px">
+      <details class="ed-d" id="dTags"><summary><span class="ed-k">Tags</span><span class="ed-v" id="sTags"></span></summary><div class="ed-b">
+        ${field('fTags', 'Tags', (d.tags || []).join(', '), { ph: 'Female, Magical, Romance', attrs: 'maxlength="200" autocomplete="off"' })}
+        ${field('fTagName', 'Name on speech tags', d.tagName || '', { ph: 'Empty: their name', attrs: 'maxlength="40" autocomplete="off"' })}
+        ${field('fCast', 'Characters in this card', (d.cast || []).map((m) => m.name).join(', '), { ph: 'Sona, Sascha, Lyra', attrs: 'maxlength="400" autocomplete="off"' })}
+        ${d.callAs ? field('fCall', 'Name in the story', d.callAs, { ph: 'What the story calls them', attrs: 'maxlength="60" autocomplete="off"' }) : ''}
+      </div></details>
+      <details class="ed-d" id="dLine"><summary><span class="ed-k">Line</span><span class="ed-v"><span class="ed-dot" id="sLine"></span></span></summary><div class="ed-b">
         <div style="display:flex;gap:12px;align-items:center">
           <input class="input" id="fLetter" value="${esc(d.line.letter)}" maxlength="2" aria-label="Line letter" style="width:64px;text-align:center;font-weight:800;font-size:20px;flex:none">
           <div class="swatches" id="swatches" role="group" aria-label="Line colour">${LINE_COLORS.map((c) => `<button type="button" class="swatch press" data-c="${c}" aria-label="${COLOR_NAMES[c] || c}" title="${COLOR_NAMES[c] || c}" aria-pressed="${c === d.line.color}">${bullet('', c, null, 32)}</button>`).join('')}</div>
         </div>
-      </div>
-      ${blueprintHTML(d)}
-      ${area('fFirst', 'First message', d.firstMessage, { rows: 3, ph: 'How they open the chat. *Actions* go in asterisks.' })}
-      ${d.greetings?.length ? `<p class="fhint">Plus ${d.greetings.length} more opening${d.greetings.length === 1 ? '' : 's'} from the imported card. In a new chat, swipe the first message to pick one.</p>` : ''}
-      <div id="exprSec"${d.avatarImage ? ' hidden' : ''}><div class="hrow"><h2 class="h">Expressions</h2><span class="small">Swap with the reply's mood</span></div><div id="exprRow">${exprRow()}</div></div>
-      <div class="hrow"><h2 class="h">In chat</h2><span class="small">Window, connection and voice</span></div>
-      ${group(
-        row({ id: 'sceneRow', lead: `<span class="row-ic" style="overflow:hidden;background:var(--plate2)" id="sceneThumb">${icon('image', 19)}</span>`, title: 'Window', sub: `<span id="sceneName">${winLabel(d)}</span>` }),
-        row({ id: 'connRow', ic: 'link', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Connection', sub: `<span id="connName">${connLabel()}</span>` }),
-        ...(ttsSupported ? [row({ id: 'voiceRowE', ic: 'speaker', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Voice', sub: `<span id="voiceNameE">${esc(voiceLabel())}</span>` })] : [])
-      )}
-      <div>${toggleRow('tGlobal', 'Use global prompt', 'Turn off to send only this card', d.useGlobal !== false)}${toggleRow('tStream', 'Stream replies', 'Words appear as they are written', d.stream !== false)}</div>
+      </div></details>
+      <details class="ed-d" id="dBp"><summary><span class="ed-k">Blueprint</span><span class="ed-v">Write it for me</span></summary><div class="ed-b">${blueprintHTML(d)}</div></details>
+      <details class="ed-d" id="dFirst"><summary><span class="ed-k">First message</span><span class="ed-v" id="sFirst"></span></summary><div class="ed-b">
+        ${area('fFirst', 'First message', d.firstMessage, { rows: 3, ph: 'How they open the chat. *Actions* go in asterisks.' })}
+        ${d.greetings?.length ? `<p class="fhint">Plus ${d.greetings.length} more opening${d.greetings.length === 1 ? '' : 's'} from the imported card. In a new chat, swipe the first message to pick one.</p>` : ''}
+      </div></details>
+      <details class="ed-d" id="dChat"><summary><span class="ed-k">In chat</span><span class="ed-v">Window, connection, voice</span></summary><div class="ed-b">
+        <div id="exprSec"${d.avatarImage ? ' hidden' : ''}><div class="hrow"><h2 class="h">Expressions</h2></div><div id="exprRow">${exprRow()}</div></div>
+        ${group(
+          row({ id: 'sceneRow', lead: `<span class="row-ic" style="overflow:hidden;background:var(--plate2)" id="sceneThumb">${icon('image', 19)}</span>`, title: 'Window', sub: `<span id="sceneName">${winLabel(d)}</span>` }),
+          row({ id: 'connRow', ic: 'link', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Connection', sub: `<span id="connName">${connLabel()}</span>` }),
+          ...(ttsSupported ? [row({ id: 'voiceRowE', ic: 'speaker', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Voice', sub: `<span id="voiceNameE">${esc(voiceLabel())}</span>` })] : [])
+        )}
+        <div>${toggleRow('tGlobal', 'Use global prompt', 'Turn off to send only this card', d.useGlobal !== false)}${toggleRow('tStream', 'Stream replies', 'Words appear as they are written', d.stream !== false)}</div>
+      </div></details>
       ${isNew ? '' : `<div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap"><button type="button" class="btn-text press" id="hideBtn">${icon(d.hidden ? 'eye' : 'eyeoff', 18)}${d.hidden ? 'Show on Lines' : 'Hide character'}</button><button type="button" class="btn-text danger press" id="delBtn">${icon('trash', 18)}Delete character</button></div>`}
     </div>
     <div class="sticky-cta">${`<button type="button" class="btn-primary press" id="saveBtn"><span>${isNew ? 'Create character' : 'Save character'}</span>${arrow(30)}</button>`}</div>
@@ -111,8 +115,8 @@ export function editorView(id) {
     });
     const paintBullet = () => ($('#heroBullet').innerHTML = bullet(esc(d.line.letter || (d.name?.[0] || '?').toUpperCase()), d.line.color, null, 40, 'box-shadow:0 0 0 4px var(--bg)'));
     const paintAv = () => {
-      $('#heroAv').innerHTML = avatarTile(d, 112, { radius: 30, rot: -3 });
-      motion($('#heroAv').firstElementChild, [{ transform: 'scale(.9) rotate(-8deg)', opacity: 0.6 }, { transform: 'rotate(-3deg)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' });
+      $('#heroAv').innerHTML = heroPic();
+      motion($('#heroAv').firstElementChild, [{ opacity: 0.4 }, { opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' });
       $('#exprRow').innerHTML = exprRow();
       $('#exprSec').hidden = !!d.avatarImage;
     };
@@ -123,6 +127,17 @@ export function editorView(id) {
       c.classList.toggle('over', n > 50000);
     };
     count();
+    // Each pill shows what is inside it.
+    const sums = () => {
+      const t = (d.tags || []).join(', ');
+      $('#sTags').textContent = t || 'None';
+      const f = (d.firstMessage || '').trim().replace(/\s+/g, ' ');
+      $('#sFirst').textContent = f ? f.slice(0, 28) + (f.length > 28 ? '…' : '') : 'None';
+      $('#sLine').style.background = d.line.color;
+    };
+    sums();
+    root.addEventListener('input', () => setTimeout(sums, 0));
+    root.addEventListener('click', () => setTimeout(sums, 0));
 
     $('#fCall')?.addEventListener('input', (e) => (d.callAs = e.target.value));
     $('#fName').addEventListener('input', (e) => {
