@@ -2181,7 +2181,7 @@ label:has(> input.vh:focus-visible), label:has(input.vh:focus-visible) { outline
 
 /* ---------- Page colour (Reading text › Page colour): the page behind the story ---------- */
 /* Darks soften the text with the page; Original changes nothing. */
-:root[data-page]:not([data-page='original']) :is(.chat .log, .tx-prev) {
+:root[data-page]:not([data-page='original']) :is(.chat, .chat .log, .tx-prev) {
   background-color: var(--page);
   --white: var(--page-body);
   --dlg-dark: var(--page-say);
@@ -2189,7 +2189,7 @@ label:has(> input.vh:focus-visible), label:has(input.vh:focus-visible) { outline
   --soft: var(--page-narr);
 }
 /* Light pages: everything drawn straight on the page flips to dark ink, plates to a deeper paper. */
-:root.page-light :is(.chat .log, .tx-prev) {
+:root.page-light :is(.chat, .chat .log, .tx-prev) {
   color-scheme: light;
   --bg: var(--page);
   --cream: #2B2B2B;
@@ -2710,3 +2710,7 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .chat.arrive .win.has-pic:not(.fold) .win-pic { animation-name: winBlindFlat; }
 @media (prefers-reduced-motion: reduce) { .win { transition: none; } }
 @media (prefers-reduced-transparency: reduce) { .composer { background: var(--plate); -webkit-backdrop-filter: none; backdrop-filter: none; } .ck-chip { background: var(--plate); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* Seamless without a picture: the page colour runs behind the header, chips and typing box; the text fades into it */
+.chat .log { -webkit-mask-image: linear-gradient(transparent, #000 36px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(transparent, #000 36px, #000 calc(100% - 28px), transparent); }
+.chat .composer { background: color-mix(in srgb, var(--plate) 70%, transparent); }
