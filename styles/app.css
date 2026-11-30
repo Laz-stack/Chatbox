@@ -2738,3 +2738,4 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .chat .log { margin-top: calc(-1 * var(--topov, 0px)); margin-bottom: calc(-1 * var(--dock, 0px)); padding-top: calc(var(--topov, 0px) + 10px); padding-bottom: calc(var(--dock, 0px) + 18px); --fade: linear-gradient(transparent calc(var(--topov, 0px) * .75), #000 calc(var(--topov, 0px) + 26px), #000 calc(100% - var(--dock, 0px) - 8px), transparent calc(100% - var(--dock, 0px) * .3)); -webkit-mask-image: var(--fade); mask-image: var(--fade); }
 .chat > .log { position: relative; z-index: 0; }
 .chat-who, .sign, .tipbar { background: color-mix(in srgb, var(--plate) 92%, transparent); }
+:root[data-page]:not([data-page='original']) .chat .log { -webkit-mask-image: var(--fade); mask-image: var(--fade); }
