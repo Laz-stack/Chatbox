@@ -42,10 +42,10 @@ export function homeView(tab = 'home') {
 
   let banner = '';
   if (!conn || conn.provider === 'demo') {
-    banner = `<a class="banner press" href="${conn ? '#/connection/new' : '#/connection/new'}">${bullet(icon('link', 18), '#0A0A0A', '#ECECEC', 40)}<span class="bt"><b>Connect your AI</b></span>${icon('chev', 18)}</a>`;
+    banner = `<a class="banner press" href="${conn ? '#/connection/new' : '#/connection/new'}">${bullet(icon('link', 18), '#0A0A0A', '#ECECEC', 40)}<span class="bt"><b>Connect your AI</b><span class="bt-s">Demo replies</span></span>${icon('chev', 18)}</a>`;
   } else if (S.settings.remindBackup && started.length && Date.now() - (S.settings.lastBackup || Math.min(...started.map((x) => x.chat.startedAt || x.chat.updatedAt))) > 7 * 864e5) {
     // Due a week after the last backup, or a week after the first chat began (not right after the first message).
-    banner = `<a class="banner press" href="#/backup">${bullet(icon('download', 18), '#0A0A0A', '#ECECEC', 40)}<span class="bt"><b>Back up your chats</b></span></span>${icon('chev', 18)}</a>`;
+    banner = `<a class="banner press" href="#/backup">${bullet(icon('download', 18), '#0A0A0A', '#ECECEC', 40)}<span class="bt"><b>Back up your chats</b></span>${icon('chev', 18)}</a>`;
   }
 
   // Departures board: the three most recent chats, on a cream signboard with a yellow header.

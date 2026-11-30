@@ -19,7 +19,7 @@ export function connectionsView(open = null) {
     const tags = [helper()?.id === c.id ? '<span class="tag">Helper</span>' : '', c.prompt?.trim() ? '<span class="tag">Own prompt</span>' : ''].join('');
     return `<div class="conn${on ? ' active' : ''}" style="animation-delay:${0.06 * i}s">
       <a class="conn-main" href="#/connection/${c.id}" aria-label="Edit ${esc(c.name || p.label)}">${bullet(esc((c.name || p.label)[0].toUpperCase()), on ? '#0A0A0A' : LETTER_BG[c.provider] || '#ECECEC', on ? '#ECECEC' : null, 54)}
-        <span class="conn-tx"><span class="conn-n">${esc(c.name || p.label)}</span><span class="conn-m num">${esc(c.provider === 'demo' ? '' : c.model || 'no model set')}</span><span class="tags">${tags}</span></span></a>
+        <span class="conn-tx"><span class="conn-n">${esc(c.name || p.label)}</span><span class="conn-m num">${esc(c.provider === 'demo' ? 'Demo replies' : c.model || 'no model set')}</span><span class="tags">${tags}</span></span></a>
       <button type="button" class="radio press" role="radio" aria-checked="${on}" aria-label="Use ${esc(c.name || p.label)}" data-use="${c.id}">${on ? bullet(icon('check', 18), '#0A0A0A', '#ECECEC', 36) : '<span class="ring"></span>'}</button>
     </div>`;
   };
@@ -73,7 +73,7 @@ const helperSub = () => {
 // ---------- Pictures: which connection paints, with which model ----------
 const picSub = () => {
   const c = picConn();
-  return c ? `${esc(connName(c))} · ${esc(picModel(c) || 'demo pictures')}` : 'Off · set up an image model';
+  return c ? `${esc(connName(c))} · ${esc(picModel(c) || 'demo pictures')}` : 'Off';
 };
 function picturesSheet(onChange) {
   const list = S.connections.filter((c) => P2[c.provider]?.format !== 'anthropic' && (c.provider === 'demo' || c.apiKey?.trim() || c.provider === 'custom'));
@@ -330,7 +330,7 @@ export function connectionEditView(id) {
     bindSwitch($('#tReplace'), (v) => (d.replaceGlobal = v));
     bindSwitch($('#tProxy'), (v) => (d.useProxy = v));
     proxyAvailable().then((ok) => {
-      if (!ok && !d.useProxy) $('#proxyRow .trow-s').textContent = 'The local server is not running here. Start it with "npm start" to use this.';
+      if (!ok && !d.useProxy) $('#proxyRow .trow-s')?.replaceChildren('The local server is not running here. Start it with "npm start" to use this.');
     });
 
     // Switching the copy source rebuilds the form: ask first if something was typed.

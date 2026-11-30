@@ -298,7 +298,7 @@ export function linesView(filter) {
   const html = `<div class="screen">
     <div class="d-top">
       ${title2('All lines')}
-      <span class="d-btns"><button type="button" class="rb2 press" id="lnSearchBtn" aria-label="Search lines and messages">${icon('search', 22)}</button>${filter === 'all' ? `<button type="button" class="rb2 press" id="lnFiltTop" aria-haspopup="dialog" aria-label="Filters">${icon('sliders', 22)}<em class="rb2-n"${filterCount() ? '' : ' hidden'}>${filterCount()}</em></button>` : ''}</span>
+      <span class="d-btns"><button type="button" class="rb2 press" id="lnSearchBtn" aria-controls="lnSearchBox" aria-label="Search lines and messages">${icon('search', 22)}</button>${filter === 'all' ? `<button type="button" class="rb2 press" id="lnFiltTop" aria-haspopup="dialog" aria-label="Filters${filterCount() ? `, ${filterCount()} active` : ''}">${icon('sliders', 22)}<em class="rb2-n"${filterCount() ? '' : ' hidden'}>${filterCount()}</em></button>` : ''}</span>
     </div>
     <label class="search" id="lnSearchBox" hidden>${icon('search', 20)}<input id="q" type="search" placeholder="Name, line or something they said" aria-label="Search lines and messages" autocomplete="off" enterkeyhint="search"></label>
     <div class="chips-f" role="tablist" aria-label="Show">${FILTERS.map(([k, l]) => `<a class="press${k === filter ? ' on' : ''}" role="tab" aria-selected="${k === filter}" href="#/lines/${k}">${l}</a>`).join('')}</div>
@@ -336,6 +336,7 @@ export function linesView(filter) {
       const badge = () => {
         const n = root.querySelector('#lnFiltTop .rb2-n');
         if (n) (n.textContent = filterCount()), (n.hidden = !filterCount());
+        root.querySelector('#lnFiltTop')?.setAttribute('aria-label', `Filters${filterCount() ? `, ${filterCount()} active` : ''}`);
       };
       root.querySelector('#lnFiltTop')?.addEventListener('click', () => filterSheet(() => (redraw(), badge()), false));
       bindSwipes(results, redraw);
@@ -370,7 +371,7 @@ function bindCards(root, results, redraw) {
       else if (v.startsWith('!')) tagNot = tagNot.filter((t) => t !== v.slice(1));
       else tagPick = tagPick.filter((t) => t !== v);
       redraw();
-      results.querySelector('#lnFilt')?.focus();
+      document.querySelector('#lnFiltTop')?.focus();
       return;
     }
     if (e.target.closest('#lnFilt')) filterSheet(redraw, false);
@@ -383,10 +384,10 @@ function bindCards(root, results, redraw) {
     const cards = [...results.querySelectorAll('.pst[data-card]')];
     const i = cards.indexOf(card);
     const next = cards[i + 1] || cards[i - 1];
-    const sel = next ? `.pst[data-card="${CSS.escape(next.dataset.card)}"]` : '#lnFilt';
+    const sel = next ? `.pst[data-card="${CSS.escape(next.dataset.card)}"]` : '#lnFiltTop';
     return () => {
       redraw();
-      setTimeout(() => (results.querySelector(sel) || results.querySelector('#lnFilt'))?.focus(), 320);
+      setTimeout(() => (results.querySelector(sel) || document.querySelector('#lnFiltTop'))?.focus(), 320);
     };
   };
   const menu = (card) => {

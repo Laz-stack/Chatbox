@@ -105,8 +105,9 @@ export const topbar = ({ back = '#/', title = '', right = '', backIcon = 'back',
 export const sw = (id, on, label) =>
   `<button type="button" class="switch" role="switch" id="${id}" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(label)}"><span class="knob"></span></button>`;
 
-export const toggleRow = (id, label, sub, on) =>
-  `<div class="trow"><div><div class="trow-t">${label}</div></div>${qbtn(label, sub)}${sw(id, on, label)}</div>`;
+// `sub` is the explanation (behind the ?); `state` is a live line that stays visible (a state or a warning).
+export const toggleRow = (id, label, sub, on, state = '') =>
+  `<div class="trow"><div><div class="trow-t">${label}</div><div class="trow-s">${state}</div></div>${qbtn(label, sub)}${sw(id, on, label)}</div>`;
 
 export function bindSwitch(el, onChange) {
   if (!el) return;
@@ -189,7 +190,10 @@ export function openSheet({ html, label = '', onMount, onClose }) {
   const prevFocus = document.activeElement;
   let closed = false;
   const onKey = (e) => {
-    if (e.key === 'Escape') return close();
+    if (e.key === 'Escape') {
+      if (openCount === myLevel) close();
+      return;
+    }
     // Tab stays inside the sheet.
     if (e.key === 'Tab' && openCount === myLevel) {
       const f = [...sheet.querySelectorAll('button:not([disabled]), a[href], input:not([type=hidden]):not(.vh), select, textarea, summary, [tabindex]:not([tabindex="-1"]), label:has(input.vh)')].filter((x) => x.offsetParent !== null);
@@ -488,7 +492,7 @@ document.addEventListener(
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();
-    openSheet({ label: b.dataset.qt, html: `<h2 class="sheet-title">${esc(b.dataset.qt)}</h2><p class="sheet-p">${b.dataset.qh}</p>` });
+    openSheet({ label: b.dataset.qt, html: `<h2 class="sheet-title">${esc(b.dataset.qt)}</h2><p class="sheet-p">${b.dataset.qh}</p><button type="button" class="btn-primary plate press" data-autofocus><span>Done</span></button>`, onMount: (sh, close) => sh.querySelector('.btn-primary').addEventListener('click', () => close()) });
   },
   true,
 );
