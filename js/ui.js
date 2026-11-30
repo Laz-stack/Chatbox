@@ -41,7 +41,7 @@ export const groupAvatar = (ix, s = 40) => {
 
 // An empty screen as a station sign: nothing departs from here yet, and what to do about it.
 export const emptySign = (title, sub, action = '', where = 'This platform') =>
-  `<div class="esign"><div class="sign"><span class="rnd" style="--c:#7A7A7A" aria-hidden="true">–<b>00</b></span><span class="sn"><b>${title}</b><small>${where}</small></span><i class="band" style="background:#7A7A7A"></i></div><p class="esign-p">${sub}</p>${action}</div>`;
+  `<div class="esign"><div class="sign"><span class="rnd" style="--c:#7A7A7A" aria-hidden="true">–<b>00</b></span><span class="sn"><b>${title}</b><small>${where}</small></span><i class="band" style="background:#7A7A7A"></i></div>${sub ? qbtn(title, sub) : ''}${action}</div>`;
 
 // A card picture in a window (chat, Platform hero): fill the window only when that neither crops away
 // much of the picture nor blows a small one up; otherwise show the whole picture in a frame

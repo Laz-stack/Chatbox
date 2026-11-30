@@ -7,7 +7,7 @@ import { S, saveSettings, monthKey, faresMonth, costOf, character, connection, i
 import { picPrefs } from '../pictures.js';
 import { JOBS } from '../helper.js';
 import { esc, fmtNum, inkOn, reducedMotion, EASE_OUT, flyFrames, takeOver, snapBack } from '../util.js';
-import { title2, tabbar, avatarBullet, icon, openSheet, toast, groupAvatar } from '../ui.js';
+import { title2, qbtn, tabbar, avatarBullet, icon, openSheet, toast, groupAvatar } from '../ui.js';
 
 const money = (v) => (v == null ? '—' : '$' + (v > 0 && v < 0.001 ? v.toFixed(4) : v > 0 && v < 0.01 ? v.toFixed(3) : v.toFixed(2)));
 const PAPERS = [
@@ -78,14 +78,14 @@ export function faresView() {
       : `<button type="button" class="rc-budget press" data-budget>${icon('plus', 18)}Set a monthly budget</button>`;
   const totals = (total, unpriced, note) =>
     `<div class="rc-r tot"><span>Total${unpriced ? `<small>${note}</small>` : ''}</span><span class="num">${money(total)}</span></div>
-     <div class="rc-r"><span>All papers<small>Replies, scenes and helper together</small></span><span class="num">${money(all)}</span></div>`;
+     <div class="rc-r"><span>All papers</span><span class="num">${money(all)}</span></div>`;
 
   const paper = {
     replies: () =>
       head('') +
       (conns.length
         ? conns.map((c) => `<div class="rc-r"><span>${esc(c.name)}<small>${esc(c.model || '')} · ${fmtNum(c.tok)} tokens · ${c.rides} ${c.rides === 1 ? 'reply' : 'replies'}${tag(c)}</small></span><span class="num">${val(c)}</span></div>`).join('')
-        : `<div class="rc-r rc-none"><span>No journeys yet this month.<small>Every reply you get is added here.</small></span></div>`) +
+        : `<div class="rc-r rc-none"><span>No journeys yet</span></div>`) +
       totals(repliesTotal, repliesUnpriced, 'Tokens without a price are not counted') +
       srcNote(conns) +
       budgetBlock,

@@ -2778,3 +2778,7 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .ed-av .cam { bottom: 150px; }
 .ed-d .bp .hrow .h { display: none; }
 .ed-d .bp .hrow { justify-content: flex-end; }
+.esign { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.esign > .pill, .esign > a { flex-basis: auto; }
+.lf-list { margin-top: 14px; }
+.lore-empty { color: var(--soft); }

@@ -3,7 +3,7 @@
 import { S, newLore, loreEntry, saveLoreEntry, deleteLoreEntry, character, interchange, activeConnection, saveSettings } from '../store.js';
 import { enhanceLore } from '../loregen.js';
 import { esc, inkOn } from '../util.js';
-import { topbar, title2, ibtn, field, toggleRow, bindSwitch, avatarBullet, icon, arrow, toast, confirmSheet, sw, groupAvatar } from '../ui.js';
+import { topbar, title2, qbtn, ibtn, field, toggleRow, bindSwitch, avatarBullet, icon, arrow, toast, confirmSheet, sw, groupAvatar } from '../ui.js';
 
 const scopeText = (e) => {
   if (e.scope !== 'lines' || !e.lines.length) return 'All lines';
@@ -59,11 +59,9 @@ export function loreListView() {
     </div>`;
   };
   const html = `<div class="screen no-tab">
-    ${topbar({ back: '#/settings', right: ibtn('plus', 'New lore entry', { href: '#/lore/new', cls: 'yellow' }) })}
+    ${topbar({ back: '#/settings', right: `${qbtn('Lorebook', 'Entries are sent only when a keyword comes up.')}${ibtn('plus', 'New lore entry', { href: '#/lore/new' })}` })}
     ${title2('Lorebook', 'World info')}
-    <p class="lore-intro">Entries are sent only when a keyword comes up.</p>
-    <div class="lf-list">${S.lore.length ? books.map(card).join('') : `<div class="lore-empty">${icon('book', 22)}<span><b>No entries yet.</b> Import a card or lorebook from Build, or write one for a place your characters keep visiting, e.g. <i>Kita Station</i> with the keywords <i>Kita, the station</i>.</span></div>`}</div>
-    <a class="dashed press" href="#/lore/new" style="margin-top:12px">${icon('plus', 20)}New entry</a>
+    <div class="lf-list">${S.lore.length ? books.map(card).join('') : `<div class="lore-empty"><span><b>No entries yet</b></span></div>`}</div>
   </div>`;
   return {
     html,
