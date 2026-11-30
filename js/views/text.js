@@ -6,7 +6,7 @@
 import { S, saveSettings, castOf, storyName, character, interchange, isInterchangeId } from '../store.js';
 import { MARK_STYLES, MARK_COLOURS, PAGES, FONTS, DIALOGUE, NARRATION, BUBBLES, MY_BUBBLES, LAYOUTS, WIDTHS, TRACKS, PARAS, SIDES, TEXTURES, SIZE_STEPS, DEFAULT_TEXT, textPrefs, applyText, CALM, CALM_NAMES, nameColor } from '../textstyle.js';
 import { esc, formatMessage } from '../util.js';
-import { topbar, icon, openSheet } from '../ui.js';
+import { topbar, icon, openSheet, qbtn } from '../ui.js';
 import { dimSheet, dimSummary } from '../dim.js';
 
 const SAMPLE_SCENE = '*The first corpse coughs when Lumi Quill opens its chest.* “Remember what it looks like.” *She holds the vial out to you.*';
@@ -35,7 +35,7 @@ function range(t, k, ends = ['−', '+'], marks = null) {
 const lbl = (t, sub = '') => `<p class="kr-h">${t}${sub ? `<span>${sub}</span>` : ''}</p>`;
 const seg = (key, label, opts, cur, pic) =>
   `<div class="kr-seg" style="--n:${opts.length}" role="radiogroup" aria-label="${label}">${opts.map(([v, l]) => `<button type="button" class="press" role="radio" aria-checked="${cur === v}" data-set="${key}:${v}">${pic ? pic(v) : ''}<span>${l}</span></button>`).join('')}</div>`;
-const tog = (key, title, sub, on) => `<button type="button" class="kr-tog press" role="switch" aria-checked="${!!on}" data-tog="${key}"><span>${title}<small>${sub}</small></span><i aria-hidden="true"></i></button>`;
+const tog = (key, title, sub, on) => `<div class="kr-togw"><button type="button" class="kr-tog press" role="switch" aria-checked="${!!on}" data-tog="${key}"><span>${title}</span><i aria-hidden="true"></i></button>${qbtn(title, sub)}</div>`;
 const linesPic = (gap) => `<svg class="kr-ic" viewBox="0 0 26 18" aria-hidden="true">${[0, 1, 2].map((i) => `<rect x="2" y="${2 + i * gap}" width="22" height="2" rx="1"/>`).join('')}</svg>`;
 const sidePic = (v) => {
   const k = { normal: 0, roomy: 1, wide: 2 }[v];
@@ -67,7 +67,7 @@ function fontTab(t) {
         (g) =>
           `<p class="kr-g">${g}</p><div class="kr-fonts" role="radiogroup" aria-label="${g}">${Object.entries(FONTS)
             .filter(([, f]) => f.g === g)
-            .map(([k, f]) => `<button type="button" class="press" role="radio" aria-checked="${t.font === k}" data-set="font:${k}" style="font-family:${esc(f.css)}">${esc(f.short || f.name)}<small>${esc(f.note)}</small></button>`)
+            .map(([k, f]) => `<button type="button" class="press" role="radio" aria-checked="${t.font === k}" data-set="font:${k}" style="font-family:${esc(f.css)}">${esc(f.short || f.name)}</button>`)
             .join('')}</div>`
       )
       .join('')

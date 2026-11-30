@@ -2668,3 +2668,11 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .chips-f a.on { background: var(--cream); color: var(--bg); }
 
 .sheet-p + .btn-primary { margin-top: 18px; }
+
+/* Reading text: quiet. Toggle explanations sit behind ?; font and page sublines are gone. */
+.kr-togw { display: flex; align-items: center; background: var(--plate); border-radius: 16px; margin-top: 8px; padding-right: 10px; gap: 4px; }
+.kr-togw .kr-tog { background: none; margin: 0; flex: 1; }
+.kr-togw .qbtn { flex: none; }
+.kr-mk .kr-togw { background: none; padding-right: 0; margin-top: 0; }
+.kr-h span, .kr-note { display: none; }
+.kr-tog[aria-checked='true'] > i { background: var(--cream); }
