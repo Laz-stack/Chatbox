@@ -3,7 +3,7 @@
 import { S, saveSettings } from '../store.js';
 import { syncPrefs, syncOn, signedIn, signIn, syncNow, syncing, noteError, disconnect, startAutoSync } from '../sync.js';
 import { esc, agoLong, copyText } from '../util.js';
-import { topbar, icon, toggleRow, bindSwitch, toast, confirmSheet, arrow } from '../ui.js';
+import { topbar, qbtn, icon, toggleRow, bindSwitch, toast, confirmSheet, arrow } from '../ui.js';
 
 const mb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 const KIND = { chat: 'chat', char: 'character', lore: 'lore entry', img: 'picture', persona: 'persona', ix: 'group', conn: 'connection', settings: 'settings' };
@@ -28,15 +28,13 @@ function setupView(p) {
   const origin = location.origin;
   const html = `<div class="screen no-tab sy-screen">
     ${topbar({ back: '#/settings', title: 'Sync' })}
-    <div class="sy-board">
-      <div class="sy-head"><span>Setup</span><span>3 steps, once</span></div>
+    <details class="ed-d sy-det" open><summary><span class="ed-k">Setup</span><span class="ed-v">3 steps, once</span></summary><div class="ed-b"><div class="sy-board">
       <div class="sy-r"><b>1 · Create a client ID</b><small>In Google Cloud Console › APIs and Services › Credentials, create an OAuth client ID of type Web application.</small></div>
       <div class="sy-r"><b>2 · Allow this address</b><small>Add it under Authorized JavaScript origins:</small>
         <div class="sy-code"><span class="num">${esc(origin)}</span><button type="button" class="press" id="syCopy">${icon('copy', 15)}Copy</button></div></div>
       <div class="sy-r"><b>3 · Turn on the Drive API, paste the ID</b><small>Enable Google Drive API for the same project, then paste the client ID below.</small></div>
-    </div>
-    <div class="field"><div class="flabel"><label for="syId">Client ID</label></div><input class="input" id="syId" value="${esc(p.clientId)}" placeholder="1234-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div>
-    <p class="fhint">Chatbox keeps one private file in a hidden app folder in your Drive. It can’t see your other files.</p>
+    </div></div></details>
+    <div class="field"><div class="flabel"><label for="syId">Client ID</label>${qbtn('Your Drive', 'Chatbox keeps one private file in a hidden app folder in your Drive. It can’t see your other files.')}</div><input class="input" id="syId" value="${esc(p.clientId)}" placeholder="1234-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div>
     <div class="sticky-cta"><button type="button" class="btn-primary press" id="syGo" ${p.clientId ? '' : 'disabled'}><span>Connect Google Drive</span>${arrow(30)}</button></div>
   </div>`;
   return {
@@ -97,10 +95,10 @@ function connectedView() {
     const at = p.last?.at;
     return `<div class="sy-board">
       <div class="sy-head"><span>Last sync</span><span class="num" id="syAt">${at ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + agoLong(at) : 'Not yet'}</span></div>
-      <div class="sy-r"><b>Chats</b><em class="num">${S.chats.size}</em><small>${fromOther('chat')}</small></div>
-      <div class="sy-r"><b>Characters</b><em class="num">${S.characters.length}</em><small>${fromOther('char')}</small></div>
-      <div class="sy-r"><b>Lorebook</b><em class="num">${lore}</em><small>${fromOther('lore')}</small></div>
-      <div class="sy-r"><b>Pictures</b><em class="num">${pics}</em><small>Saved pictures and avatars</small></div>
+      <div class="sy-r"><b>Chats</b><em class="num">${S.chats.size}</em></div>
+      <div class="sy-r"><b>Characters</b><em class="num">${S.characters.length}</em></div>
+      <div class="sy-r"><b>Lorebook</b><em class="num">${lore}</em></div>
+      <div class="sy-r"><b>Pictures</b><em class="num">${pics}</em></div>
     </div>`;
   };
   const cta = () => (state() === 'expired' ? 'Sign in again' : syncing() ? 'Syncing…' : 'Sync now');

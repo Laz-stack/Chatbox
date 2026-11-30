@@ -2807,4 +2807,10 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .lh-screen .bd-row { background: var(--plate); border: 0; border-radius: 28px; margin-bottom: 8px; padding: 8px 18px 8px 14px; }
 .lh-screen .bd-foot { border: 0; color: var(--soft); justify-content: flex-start; padding-left: 8px; }
 .lh-screen .bd-empty { padding-left: 8px; }
+/* Sync and Prompts, quiet */
+.sy-det .sy-board { background: none; box-shadow: none; padding: 0; }
+.sy-head { background: none; color: var(--muted); border: 0; }
+.sy-board { background: var(--plate); color: var(--cream); }
+.sy-screen .sticky-cta .btn-primary { background: var(--cream); color: var(--bg); }
+.sy-screen .sticky-cta .btn-primary svg { color: var(--bg); }
 @media (prefers-reduced-transparency: reduce) { .lh-screen .hero-kicker { background: var(--plate); -webkit-backdrop-filter: none; backdrop-filter: none; } }

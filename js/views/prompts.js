@@ -3,7 +3,7 @@ import { buildPrompt, promptAsText } from '../prompt.js';
 import { summarize, historyTokens } from '../memory.js';
 import { esc, debounce, uid, fmtNum, copyText, reducedMotion } from '../util.js';
 import { recall, factGroups, addFact, editFact, removeFact, togglePin } from '../memorybook.js';
-import { topbar, title2, ibtn, bullet, avatarBullet, area, toggleRow, bindSwitch, icon, primary, reel, toast, openSheet, autosize } from '../ui.js';
+import { topbar, title2, qbtn, ibtn, bullet, avatarBullet, area, toggleRow, bindSwitch, icon, primary, reel, toast, openSheet, autosize } from '../ui.js';
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
 const NOTE_MAX = 10000; // characters per pinned note (about 2,500 tokens, sent with every reply)
@@ -39,16 +39,14 @@ export function promptsView() {
     ${topbar({ back: '#/settings' })}
     ${title2('Prompts', 'Global', { tag: 'h1' })}
     <div class="stack" style="margin-top:16px">
-      ${area('gPrompt', 'Global prompt', S.settings.globalPrompt, { rows: 6, right: '<span class="counter" id="gCount"></span>' })}
-      <p class="fhint" style="margin-top:-6px">Use {{char}} for the character's name and {{user}} for yours. Saved as you type.</p>
+      ${area('gPrompt', 'Global prompt', S.settings.globalPrompt, { rows: 6, right: `<span class="counter" id="gCount"></span>${qbtn('Global prompt', 'Use {{char}} for the character\'s name and {{user}} for yours. Saved as you type.')}` })}
       ${toggleRow('tGlobalOn', 'Apply to every chat', 'Characters can opt out on their card', S.settings.globalOn)}
-      <div><div class="hrow"><h2 class="h">How it stacks</h2><span class="small">In this order</span></div>
-      <ol class="stack-line">${steps
+      <details class="ed-d"><summary><span class="ed-k">How it stacks</span><span class="ed-v">${steps.length} parts</span></summary><div class="ed-b">      <ol class="stack-line">${steps
         .map(
           ([t, s, k], i) =>
             `<li style="animation-delay:${0.1 + i * 0.06}s" class="${k === 'global' && !S.settings.globalOn ? 'off' : ''}" data-k="${k}">${bullet(String(i + 1), 'var(--plate2)', 'var(--cream)', 36)}<div style="padding-top:3px"><div class="t" ${k === 'global' ? 'style="color:var(--yellow)"' : ''}>${t}</div><div class="s">${s}</div></div></li>`
         )
-        .join('')}</ol></div>
+        .join('')}</ol></div></details>
     </div>
     ${ch ? `<div class="sticky-cta">${primary('Show final prompt', { href: `#/final/${ch.id}`, cls: 'plate' })}</div>` : ''}
   </div>`;
