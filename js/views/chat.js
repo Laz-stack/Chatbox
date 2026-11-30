@@ -157,6 +157,7 @@ export async function chatView(id, focusId = null) {
   if (!chat) return null;
   let ctl = null;
   let vmStopAll = null; // set by the voice mode in mount(); unmount stops it
+  let cleanupFloat = null;
   let watchOff = null; // set by watch mode in mount(); unmount stops it
   let busy = false;
   let destroyed = false;
@@ -211,6 +212,35 @@ export async function chatView(id, focusId = null) {
     const sendBtn = root.querySelector('#sendBtn');
     const status = root.querySelector('#status');
     const fit = autosize(input);
+
+    // Text scrolls behind the floating pills: the log reaches the top and bottom of the screen and keeps
+    // its first and last lines clear of whatever floats over it. Not while the big picture is on top.
+    const chatEl = root.querySelector('#chat');
+    const vis = (e) => e && !e.hidden && e.offsetParent !== null && e.getBoundingClientRect().height > 0;
+    const floatLayout = () => {
+      const cr = chatEl.getBoundingClientRect();
+      const head = chatEl.querySelector('.chat-head');
+      const win = chatEl.querySelector('#win');
+      const pic = vis(win) && win.classList.contains('has-pic') && !win.classList.contains('fold');
+      let top = head.getBoundingClientRect().bottom;
+      if (vis(win)) top = Math.max(top, win.getBoundingClientRect().bottom);
+      const tops = ['#tipBar', '#chips', '#nextbar', '#composer'].map((q) => chatEl.querySelector(q)).filter(vis).map((e) => e.getBoundingClientRect().top);
+      const dock = tops.length ? Math.max(0, cr.bottom - Math.min(...tops)) : 0;
+      const cur = Number.parseFloat(chatEl.style.getPropertyValue('--dock')) || 0;
+      const ctop = Number.parseFloat(chatEl.style.getPropertyValue('--topov')) || 0;
+      const nextTop = pic ? 0 : Math.max(0, Math.round(top - cr.top));
+      const nextDock = Math.round(dock);
+      if (Math.abs(nextTop - ctop) > 1 || Math.abs(nextDock - cur) > 1) {
+        chatEl.style.setProperty('--topov', nextTop + 'px');
+        chatEl.style.setProperty('--dock', nextDock + 'px');
+      }
+    };
+    const floatRO = new ResizeObserver(() => floatLayout());
+    ['.chat-head', '#win', '#chips', '#composer', '#tipBar', '#nextbar'].forEach((q) => { const e = chatEl.querySelector(q); e && floatRO.observe(e); });
+    new MutationObserver(() => { chatEl.querySelectorAll('#tipBar, #nextbar').forEach((e) => floatRO.observe(e)); floatLayout(); }).observe(chatEl, { childList: true });
+    requestAnimationFrame(floatLayout);
+    window.addEventListener('resize', floatLayout);
+    cleanupFloat = () => { floatRO.disconnect(); window.removeEventListener('resize', floatLayout); };
 
     // ---------- rendering ----------
     const lastAiIndex = () => {
@@ -3586,6 +3616,7 @@ export async function chatView(id, focusId = null) {
       markOff?.();
       watchOff?.();
       chipsRO?.disconnect();
+      cleanupFloat?.();
       destroyed = true;
       pcRuns.forEach((r) => r.ctl.abort());
       silence();
