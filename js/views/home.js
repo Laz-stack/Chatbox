@@ -27,6 +27,7 @@ export function homeView(tab = 'home') {
     const when = said?.at || chat?.updatedAt;
     const quote = lastLine.replace(/^["“”'*\s]+|["“”'*\s]+$/g, '');
     hero = `<a class="hero press" href="#/chat/${featured.id}" style="--line:${lc};--on:${inkOn(lc)};--anti:${luminance(lc) > 0.55 ? '#FFFFFF' : inkOn(lc) === '#FFFFFF' ? '#0A0A0A' : '#FFFFFF'};--ring:${luminance(lc) > 0.55 ? '#0A0A0A' : '#FFFFFF'}" aria-label="${started[0] ? 'Continue chatting with' : 'Start chatting with'} ${esc(featured.name)}">
+      ${featured.avatarImage ? `<img class="hero-pic" src="${esc(featured.avatarImage)}" alt="">` : ''}
       ${railHTML()}
       <span class="hero-av" data-av="hero:${esc(featured.id)}">${avatarTile(featured, 92, { radius: 26, rot: -4 })}</span>
       <span class="hero-foot">
@@ -80,8 +81,8 @@ export function homeView(tab = 'home') {
   const logbookHTML = !log.length ? '' : `<div class="blk logbook"><div class="hrow"><h2 class="h">Logbook</h2>${log.length > 3 ? `<a class="small press" href="#/lines/starred">See all ${log.length}</a>` : `<span class="small">${log.length ? log.length + ' starred' : 'Starred moments'}</span>`}</div>
     ${log.length ? `<div class="roll">${log.slice(0, 3).map(stub).join('')}</div>` : `<div class="log-empty">${icon('star', 20)}<span>Long-press any message in a chat and tap <b>Star</b>. Your favourite moments land here.</span></div>`}</div>`;
 
-  const html = `<div class="screen">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+  const html = `<div class="screen lh-screen">
+    <div class="lh-top" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
       ${title2('Chatbox', 'Your lines tonight')}
       <label class="ibtn press" title="Import a card, ZIP or lorebook" style="cursor:pointer">${icon('upload')}<span class="vh">Import a card, ZIP or lorebook</span><input type="file" accept=".zip,.png,.json,application/zip,image/png,application/json" id="homeCardIn" class="vh" multiple></label>
     </div>
