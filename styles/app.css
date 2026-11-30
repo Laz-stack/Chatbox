@@ -2235,10 +2235,10 @@ html.dim.page-light :is(.chat .log, .tx-prev) {
 .chat .msg.scene .bubble.scn, .chat .scn .scn-narr, .chat .scn-t, .chat .msg:not(.scene) .bubble, .tx-prev :is(.scn-narr, .scn-t, .bubble) { line-height: var(--read-lh, 1.6); }
 html.narr-upright :is(.chat, .tx-prev, .cv-body) .act { font-style: normal; }
 /* Paper texture: tiled behind the text and scrolling with it; parchment darkens the edges. */
-html:root.page-tex :is(.chat .log, .tx-prev) { background-color: var(--page, #0A0A0A); background-image: var(--page-tex); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply; box-shadow: var(--page-vig, none); }
-html:root.page-dark-tex :is(.chat .log, .tx-prev) { background-blend-mode: screen; }
+html:root.page-tex :is(.chat, .tx-prev) { background-color: var(--page, #0A0A0A); background-image: var(--page-tex); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply; box-shadow: var(--page-vig, none); }
+html:root.page-dark-tex :is(.chat, .tx-prev) { background-blend-mode: screen; }
 /* Under Dim mode a light page reads as Ember; its paper texture rests until Dim is off. */
-html.dim.page-light.page-tex :is(.chat .log, .tx-prev) { background-image: none; box-shadow: none; }
+html.dim.page-light.page-tex :is(.chat, .tx-prev) { background-image: none; box-shadow: none; }
 .kr-screen .tx-prev { position: sticky; top: calc(8px + var(--safe-t)); z-index: 3; max-height: 34dvh; overflow: hidden; }
 .kr-panel { display: flex; flex-direction: column; }
 .kr-page { margin-top: 14px; }
@@ -2714,3 +2714,7 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 /* Seamless without a picture: the page colour runs behind the header, chips and typing box; the text fades into it */
 .chat .log { -webkit-mask-image: linear-gradient(transparent, #000 36px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(transparent, #000 36px, #000 calc(100% - 28px), transparent); }
 .chat .composer { background: color-mix(in srgb, var(--plate) 70%, transparent); }
+
+/* One surface: the page (colour and texture) is behind everything; the log, header and typing box sit straight on it */
+:root[data-page]:not([data-page='original']) .chat .log { background: none; box-shadow: none; }
+:root[data-page]:not([data-page='original']) .chat .composer { background: transparent; }
