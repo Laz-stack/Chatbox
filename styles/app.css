@@ -2718,3 +2718,18 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 /* One surface: the page (colour and texture) is behind everything; the log, header and typing box sit straight on it */
 :root[data-page]:not([data-page='original']) .chat .log { background: none; box-shadow: none; }
 :root[data-page]:not([data-page='original']) .chat .composer { background: transparent; }
+
+/* Floating, not barred: each thing wraps only its own content */
+.chat-head { pointer-events: none; }
+.chat-head > * { pointer-events: auto; }
+.chat-who { flex: 0 1 auto; padding: 4px 16px 4px 6px; border-radius: 28px; background: color-mix(in srgb, var(--plate) 78%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.chat-head .ck-chip, .chat-head #moreBtn { margin-left: auto; }
+.chat-head .ck-chip:not([hidden]) ~ #moreBtn, .chat-head .snd-btn:not([hidden]) ~ #moreBtn { margin-left: 0; }
+.chat-head .snd-btn:not([hidden]) { margin-left: auto; }
+.chat-head .ck-chip:not([hidden]) ~ .snd-btn { margin-left: 0; }
+.sign { width: fit-content; max-width: calc(100% - 28px); min-height: 48px; padding: 6px 18px 6px 8px; border-radius: 28px; background: color-mix(in srgb, var(--plate) 82%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--cream); box-shadow: none; }
+.sign .band { display: none; }
+.sign .sn small { color: var(--muted); }
+.tipbar { width: fit-content; max-width: calc(100% - 24px); margin: 0 auto 6px 12px; padding: 6px 8px 6px 16px; border-radius: 24px; gap: 14px; background: color-mix(in srgb, var(--plate) 82%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.tipbar button { margin-left: 0; padding: 6px 8px; }
+@media (prefers-reduced-transparency: reduce) { .chat-who, .sign, .tipbar { background: var(--plate); -webkit-backdrop-filter: none; backdrop-filter: none; } }
