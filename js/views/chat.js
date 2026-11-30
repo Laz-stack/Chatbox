@@ -1721,7 +1721,7 @@ export async function chatView(id, focusId = null) {
       const P = nmPrefs();
       const face = (x) => `<button type="button" class="nm-face press" aria-pressed="${!(chat.picOff || []).includes(x.key)}" data-who="${esc(x.key)}" style="--c:${x.color}">${x.me ? `<i class="nm-me" aria-hidden="true">${esc((x.p?.name || 'Y')[0].toUpperCase())}</i>` : avatarTile(x.p, 34, { radius: 17 })}<span>${esc(x.name)}</span></button>`;
       const chipRow = (list, cur, key, label) => `<div class="nm-chips" role="radiogroup" aria-label="${label}">${list.map(([k, t]) => `<button type="button" class="press" role="radio" aria-checked="${cur === k}" data-${key}="${k}">${t}</button>`).join('')}</div>`;
-      const fin = `${toggleRow('nmUp', 'Upscale', `${P.upscaler === 'upscaler_realistic' ? 'Realistic' : 'Anime'} · ${P.scale}`, P.upscale)}
+      const fin = `${toggleRow('nmUp', 'Upscale', 'Makes the picture larger and sharper. Pick the style and the size below.', P.upscale, `${P.upscaler === 'upscaler_realistic' ? 'Realistic' : 'Anime'} · ${P.scale}`)}
         <div class="nm-sub" id="nmUpOpts"${P.upscale ? '' : ' hidden'}>${chipRow([['upscaler_anime', 'Anime'], ['upscaler_realistic', 'Realistic']], P.upscaler, 'ups', 'Upscaler')}${chipRow([['2x', '2x'], ['3x', '3x'], ['4x', '4x']], P.scale, 'scale', 'Scale')}</div>
         ${toggleRow('nmCol', 'Colour correction', 'Darks darker, cast removed', P.colour)}
         ${toggleRow('nmAdj', 'Adjust colours', 'Brightness, contrast, saturation, warmth as set in Nightmare', P.adjust)}`;
@@ -1747,7 +1747,7 @@ export async function chatView(id, focusId = null) {
               if (!b) return;
               b.parentElement.querySelectorAll('[role="radio"]').forEach((x) => x.setAttribute('aria-checked', x === b));
               await saveNm({ [key]: b.dataset[attr] });
-              if (attr === 'ups' || attr === 'scale') s.querySelector('#nmUp').closest('.trow').querySelector('.trow-s').textContent = `${nmPrefs().upscaler === 'upscaler_realistic' ? 'Realistic' : 'Anime'} · ${nmPrefs().scale}`;
+              if (attr === 'ups' || attr === 'scale') s.querySelector('#nmUp').closest('.trow').querySelector('.trow-s')?.replaceChildren(`${nmPrefs().upscaler === 'upscaler_realistic' ? 'Realistic' : 'Anime'} · ${nmPrefs().scale}`);
             });
           radio('mood', 'mood');
           radio('frame', 'frame');

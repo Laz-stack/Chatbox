@@ -204,7 +204,7 @@ export async function memoryView(id) {
 
   const html = `<div class="screen no-tab">
     ${topbar({ back: `#/chat/${chat.id}` })}
-    ${title2('Memory', ix ? `What ${esc(ch.name)} keeps` : `What ${esc(ch.name)} keeps`, { tag: 'h1' })}
+    ${title2(`Memory · ${esc(ch.name)}`, '', { tag: 'h1' })}
     <div class="stack" style="margin-top:16px">
       <div id="deck">${deck()}</div>
       ${toggleRow('tAuto', 'Auto-summary', 'Condense older messages as a chat grows', S.settings.autoSummary)}

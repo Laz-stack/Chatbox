@@ -1,7 +1,7 @@
 import { S, connection, newConnection, saveConnection, deleteConnection, saveSettings, activeConnection } from '../store.js';
 import { PROVIDERS, SAMPLING, testConnection, proxyAvailable } from '../providers.js';
 import { esc, motion, uid } from '../util.js';
-import { topbar, title2, ibtn, bullet, field, area, toggleRow, bindSwitch, icon, arrow, dial, bindDial, toast, confirmSheet, openSheet, row } from '../ui.js';
+import { topbar, title2, ibtn, bullet, field, area, toggleRow, bindSwitch, icon, arrow, dial, bindDial, toast, confirmSheet, openSheet, row, qbtn } from '../ui.js';
 import { helper } from '../helper.js';
 import { picPrefs, picConn, picModel, MODEL_HINTS, STYLES, isDemoPics, picStats, clearPictures } from '../pictures.js';
 import { saveChat } from '../store.js';
@@ -16,25 +16,23 @@ export function connectionsView(open = null) {
   const card = (c, i) => {
     const on = c.id === active?.id;
     const p = PROVIDERS[c.provider] || PROVIDERS.openai;
-    const tags = [on ? '<span class="tag hl">Active</span>' : '', helper()?.id === c.id ? '<span class="tag">Helper</span>' : '', c.prompt?.trim() ? '<span class="tag">Own prompt</span>' : '<span class="tag">Global only</span>', c.provider !== 'demo' ? `<span class="tag num">temp ${(+c.temperature).toFixed(1)}</span>` : ''].join('');
+    const tags = [helper()?.id === c.id ? '<span class="tag">Helper</span>' : '', c.prompt?.trim() ? '<span class="tag">Own prompt</span>' : ''].join('');
     return `<div class="conn${on ? ' active' : ''}" style="animation-delay:${0.06 * i}s">
-      <a class="conn-main" href="#/connection/${c.id}" aria-label="Edit ${esc(c.name || p.label)}">${bullet(esc((c.name || p.label)[0].toUpperCase()), on ? '#0A0A0A' : LETTER_BG[c.provider] || '#ECECEC', on ? '#FDCD15' : null, 54)}
-        <span class="conn-tx"><span class="conn-n">${esc(c.name || p.label)}</span><span class="conn-m num">${esc(c.provider === 'demo' ? p.sub : c.model || 'no model set')}</span><span class="tags">${tags}</span></span></a>
-      <button type="button" class="radio press" role="radio" aria-checked="${on}" aria-label="Use ${esc(c.name || p.label)}" data-use="${c.id}">${on ? bullet(icon('check', 18), '#0A0A0A', '#FDCD15', 36) : '<span class="ring"></span>'}</button>
+      <a class="conn-main" href="#/connection/${c.id}" aria-label="Edit ${esc(c.name || p.label)}">${bullet(esc((c.name || p.label)[0].toUpperCase()), on ? '#0A0A0A' : LETTER_BG[c.provider] || '#ECECEC', on ? '#ECECEC' : null, 54)}
+        <span class="conn-tx"><span class="conn-n">${esc(c.name || p.label)}</span><span class="conn-m num">${esc(c.provider === 'demo' ? 'Demo replies' : c.model || 'no model set')}</span><span class="tags">${tags}</span></span></a>
+      <button type="button" class="radio press" role="radio" aria-checked="${on}" aria-label="Use ${esc(c.name || p.label)}" data-use="${c.id}">${on ? bullet(icon('check', 18), '#0A0A0A', '#ECECEC', 36) : '<span class="ring"></span>'}</button>
     </div>`;
   };
   const html = `<div class="screen no-tab">
-    ${topbar({ back: '#/settings', right: ibtn('plus', 'Add a connection', { href: '#/connection/new', cls: 'yellow' }) })}
-    ${title2('Connections', 'Where replies come from', { tag: 'h1' })}
+    ${topbar({ back: '#/settings' })}
+    ${title2('Connections')}
     <div class="stack" style="margin-top:18px;gap:12px" role="radiogroup" aria-label="Active connection">${S.connections.map(card).join('')}</div>
     <a class="dashed press" href="#/connection/new" style="margin-top:12px">${icon('plus', 20)}Add a connection</a>
     <h2 class="sec" style="margin-top:26px">Helper</h2>
-    <div class="group">${row({ id: 'helperRow', ic: 'spark', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Background jobs', sub: `<span id="helperSub">${helperSub()}</span>` })}</div>
-    <p class="fhint">Runs Route map and Bonds, summaries, diaries, Lorebook Enhance, the character builder and card import. A cheaper, faster model here saves money; chats still reply with their own connection.</p>
+    <div class="group qg">${row({ id: 'helperRow', ic: 'spark', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Background jobs', sub: `<span id="helperSub">${helperSub()}</span>`, right: '<span class="qpad"></span>' })}${qbtn('Background jobs', 'Runs Route map and Bonds, summaries, diaries, Lorebook Enhance, the character builder and card import. A cheaper, faster model here saves money; chats still reply with their own connection.')}</div>
     <h2 class="sec" style="margin-top:22px">Pictures</h2>
-    <div class="group">${row({ id: 'picRow', ic: 'image', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Scene pictures', sub: `<span id="picSub">${picSub()}</span>` })}</div>
-    <p class="fhint">Paints moments from your chats (long-press a reply › Picture this). Needs an image model: OpenAI (gpt-image-1) or OpenRouter (an image model). Each picture is billed by that provider.</p>
-    <div class="note" style="margin-top:18px">${icon('shield', 18)}<span>The active connection answers every chat unless a character picks its own. Keys stay in this browser and go only to the provider you choose.</span></div>
+    <div class="group qg">${row({ id: 'picRow', ic: 'image', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Scene pictures', sub: `<span id="picSub">${picSub()}</span>`, right: '<span class="qpad"></span>' })}${qbtn('Scene pictures', 'Paints moments from your chats (long-press a reply › Picture this). Needs an image model: OpenAI (gpt-image-1) or OpenRouter (an image model). Each picture is billed by that provider.')}</div>
+    <div class="group qg" style="margin-top:22px">${row({ ic: 'shield', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Where your keys go', right: '<span class="qpad"></span>' })}${qbtn('Where your keys go', 'The active connection answers every chat unless a character picks its own. Keys stay in this browser and go only to the provider you choose.')}</div>
   </div>`;
   return {
     html,
@@ -75,7 +73,7 @@ const helperSub = () => {
 // ---------- Pictures: which connection paints, with which model ----------
 const picSub = () => {
   const c = picConn();
-  return c ? `${esc(connName(c))} · ${esc(picModel(c) || 'demo pictures')}` : 'Off · set up an image model';
+  return c ? `${esc(connName(c))} · ${esc(picModel(c) || 'demo pictures')}` : 'Off';
 };
 function picturesSheet(onChange) {
   const list = S.connections.filter((c) => P2[c.provider]?.format !== 'anthropic' && (c.provider === 'demo' || c.apiKey?.trim() || c.provider === 'custom'));
@@ -332,7 +330,7 @@ export function connectionEditView(id) {
     bindSwitch($('#tReplace'), (v) => (d.replaceGlobal = v));
     bindSwitch($('#tProxy'), (v) => (d.useProxy = v));
     proxyAvailable().then((ok) => {
-      if (!ok && !d.useProxy) $('#proxyRow .trow-s').textContent = 'The local server is not running here. Start it with "npm start" to use this.';
+      if (!ok && !d.useProxy) $('#proxyRow .trow-s')?.replaceChildren('The local server is not running here. Start it with "npm start" to use this.');
     });
 
     // Switching the copy source rebuilds the form: ask first if something was typed.

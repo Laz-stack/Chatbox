@@ -88,8 +88,11 @@ export function fitPics(root) {
   });
 }
 
-export const title2 = (a, b, { tag = 'h1', size = 30 } = {}) =>
-  `<${tag} class="t2" style="font-size:${size}px"><span>${a}</span><span class="sub">${b}</span></${tag}>`;
+// One line. (The yellow second line is gone: the screen already says where you are.)
+export const title2 = (a, b, { tag = 'h1', size = 36 } = {}) => `<${tag} class="t2" style="font-size:${size}px"><span>${a}</span></${tag}>`;
+
+// A small ? that opens a short explanation, so rows can stay one line.
+export const qbtn = (title, text) => (text ? `<button type="button" class="qbtn press" data-qt="${esc(title)}" data-qh="${esc(text)}" aria-haspopup="dialog" aria-label="About ${esc(title)}">?</button>` : '');
 
 export const ibtn = (ic, label, { href, id, cls = '', attrs = '' } = {}) =>
   href
@@ -102,8 +105,9 @@ export const topbar = ({ back = '#/', title = '', right = '', backIcon = 'back',
 export const sw = (id, on, label) =>
   `<button type="button" class="switch" role="switch" id="${id}" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(label)}"><span class="knob"></span></button>`;
 
-export const toggleRow = (id, label, sub, on) =>
-  `<div class="trow"><div><div class="trow-t">${label}</div>${sub ? `<div class="trow-s">${sub}</div>` : ''}</div>${sw(id, on, label)}</div>`;
+// `sub` is the explanation (behind the ?); `state` is a live line that stays visible (a state or a warning).
+export const toggleRow = (id, label, sub, on, state = '') =>
+  `<div class="trow"><div><div class="trow-t">${label}</div><div class="trow-s">${state}</div></div>${qbtn(label, sub)}${sw(id, on, label)}</div>`;
 
 export function bindSwitch(el, onChange) {
   if (!el) return;
@@ -124,7 +128,7 @@ export const group = (...rows) => `<div class="group">${rows.join('')}</div>`;
 
 export function row({ ic, title, sub = '', href, id, right, bc = 'var(--plate2)', fc = 'var(--cream)', lead }) {
   const L = lead || `<span class="row-ic" style="background:${bc};color:${fc}">${icon(ic, 19)}</span>`;
-  const T = `<span class="row-tx"><span class="row-t">${title}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span>`;
+  const T = `<span class="row-tx"><span class="row-t">${title}</span></span>${sub ? `<span class="row-st">${sub}</span>` : ''}`;
   const R = right ?? `<span class="row-chev">${icon('chev', 18)}</span>`;
   if (href) return `<a class="row press" href="${href}">${L}${T}${R}</a>`;
   if (id) return `<button type="button" class="row press" id="${id}">${L}${T}${R}</button>`;
@@ -186,7 +190,10 @@ export function openSheet({ html, label = '', onMount, onClose }) {
   const prevFocus = document.activeElement;
   let closed = false;
   const onKey = (e) => {
-    if (e.key === 'Escape') return close();
+    if (e.key === 'Escape') {
+      if (openCount === myLevel) close();
+      return;
+    }
     // Tab stays inside the sheet.
     if (e.key === 'Tab' && openCount === myLevel) {
       const f = [...sheet.querySelectorAll('button:not([disabled]), a[href], input:not([type=hidden]):not(.vh), select, textarea, summary, [tabindex]:not([tabindex="-1"]), label:has(input.vh)')].filter((x) => x.offsetParent !== null);
@@ -476,3 +483,16 @@ export function autosize(ta, max = 140) {
 }
 
 export const overlayOpen = () => openCount > 0;
+
+// Every small ? in the app opens the same short sheet (set up once).
+document.addEventListener(
+  'click',
+  (e) => {
+    const b = e.target.closest?.('.qbtn');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openSheet({ label: b.dataset.qt, html: `<h2 class="sheet-title">${esc(b.dataset.qt)}</h2><p class="sheet-p">${b.dataset.qh}</p><button type="button" class="btn-primary plate press" data-autofocus><span>Done</span></button>`, onMount: (sh, close) => sh.querySelector('.btn-primary').addEventListener('click', () => close()) });
+  },
+  true,
+);

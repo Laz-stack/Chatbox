@@ -10,7 +10,7 @@ import { avatarTile, avatarSVG, PRESETS, PRESET_KEYS } from '../avatar.js';
 import { sceneCount } from './scenes.js';
 import { GUIDES, findHelp, latestChatId, mark } from '../help.js';
 import { ttsSupported, voices, speak } from '../tts.js';
-import { title2, topbar, group, row, sw, bindSwitch, field, area, toggleRow, bullet, icon, arrow, tabbar, openSheet, openMenu, toast, confirmSheet } from '../ui.js';
+import { qbtn, title2, topbar, group, row, sw, bindSwitch, field, area, toggleRow, bullet, icon, arrow, tabbar, openSheet, openMenu, toast, confirmSheet } from '../ui.js';
 
 // Import character cards (PNG or JSON) from a file input; used on Home and on Backup.
 export async function importCardFiles(input) {
@@ -148,49 +148,52 @@ function bindFind(root) {
   });
 }
 
-const matureSub = () => (S.settings.mature ? 'On · explicit scenes allowed, adults only' : 'Off · stories fade to black');
+const short = (t) => String(t).split(' · ')[0]; // just the state: "Off", "Size 3"
+// A row with a switch; the explanation sits behind the small ?
+const trow = (ic, label, id, on, desc) => `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon(ic, 19)}</span><span class="row-tx"><span class="row-t">${label}</span></span>${qbtn(label, desc)}${sw(id, on, label)}</div>`;
 
 export function settingsView() {
   const conn = activeConnection();
   const v = ttsSupported ? voices().find((x) => x.voiceURI === S.settings.voiceURI) : null;
   const html = `<div class="screen">
-    ${title2('Depot', 'Your setup')}
-    <label class="search d-search">${icon('search', 20)}<input id="dq" type="search" placeholder="Find a setting or feature" aria-label="Find a setting or feature" autocomplete="off" enterkeyhint="search"><button type="button" class="d-clear press" id="dClear" aria-label="Clear search" hidden>${icon('x', 12)}</button></label>
+    <div class="d-top">${title2('Depot')}<button type="button" class="rb2 press" id="dSearchBtn" aria-label="Search settings">${icon('search', 22)}</button></div>
+    <label class="search d-search" id="dSearchBox" hidden>${icon('search', 20)}<input id="dq" type="search" placeholder="Find a setting or feature" aria-label="Find a setting or feature" autocomplete="off" enterkeyhint="search"><button type="button" class="d-clear press" id="dClear" aria-label="Clear search" hidden>${icon('x', 12)}</button></label>
     <p class="vh" id="dCount" role="status"></p>
     <div id="dFind" class="d-find" hidden></div>
     <div id="dBody">
-    <a class="rider press" href="#/persona" style="margin-top:16px">${avatarTile(S.persona, 62, { radius: 18, rot: -3 })}<span class="nm">${esc(S.persona.name || 'You')}<small>${S.personas.length > 1 ? `Default · ${S.personas.length} personas` : 'Your persona in every chat'}</small></span>${bullet(arrow(20, '#ECECEC'), '#0A0A0A', '#ECECEC', 44)}</a>
+    <a class="rider q press" href="#/persona" style="margin-top:16px">${avatarTile(S.persona, 62, { radius: 18, rot: -3 })}<span class="nm">${esc(S.persona.name || 'You')}</span>${bullet(arrow(20, '#ECECEC'), '#0A0A0A', '#ECECEC', 44)}</a>
     <h2 class="sec">AI</h2>
     ${group(
-      row({ href: '#/connections', ic: 'link', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Connections', sub: conn ? `${esc(conn.name)} · ${esc(conn.provider === 'demo' ? 'demo replies' : conn.model)}` : 'None yet' }),
-      row({ href: '#/lore', ic: 'book', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Lorebook', sub: !S.lore.length ? 'World info for your chats' : S.lore.length === 1 ? `1 entry · ${S.lore[0].on ? 'on' : 'off'}` : `${S.lore.filter((e) => e.on).length} of ${S.lore.length} entries on` }),
-      row({ href: '#/prompts', ic: 'file', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Prompts', sub: `Global ${S.settings.globalOn ? 'on' : 'off'} · ${S.connections.filter((c) => c.prompt?.trim()).length} connection prompt${S.connections.filter((c) => c.prompt?.trim()).length === 1 ? '' : 's'}` })
+      row({ href: '#/connections', ic: 'link', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Connections', sub: conn ? esc(conn.name) : 'None yet' }),
+      row({ href: '#/lore', ic: 'book', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Lorebook', sub: S.lore.length ? String(S.lore.length) : 'None' }),
+      row({ href: '#/prompts', ic: 'file', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Prompts', sub: S.settings.globalOn ? 'On' : 'Off' })
     )}
     <h2 class="sec">Chat</h2>
     ${group(
-      row({ href: '#/text', ic: 'edit', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Reading text', sub: textSummary() }),
-      row({ id: 'dimRow', ic: 'eye', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Dim mode', sub: `<span id="dimSub">${dimSummary()}</span>` }),
-      row({ id: 'styleRow', ic: 'sliders', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Reply style', sub: `<span id="styleSub">${styleSummary()}</span>` }),
-      row({ id: 'soundRow', ic: 'speaker', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Sound', sub: 'Ambience, music and signal sounds' }),
-      `<div class="row">${'<span class="row-ic" style="background:var(--plate2);color:var(--cream)">' + icon('spark', 19) + '</span>'}<span class="row-tx"><span class="row-t">Auto-summary</span><span class="row-s">Condense long chats so they keep fitting</span></span>${sw('tAuto', S.settings.autoSummary, 'Auto-summary')}</div>`,
-      `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon('bell', 19)}</span><span class="row-tx"><span class="row-t">While you were away</span><span class="row-s">After a long gap, characters sometimes leave you a message (uses one reply)</span></span>${sw('tAway', S.settings.awayNotes !== false, 'While you were away')}</div>`,
-      `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon('restart', 19)}</span><span class="row-tx"><span class="row-t">Recap when you come back</span><span class="row-s">After six hours or more away, a short “Previously” at the end of the chat (uses one small Helper request)</span></span>${sw('tRecap', S.settings.recaps !== false, 'Recap when you come back')}</div>`,
-      `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon('layers', 19)}</span><span class="row-tx"><span class="row-t">Token counter</span><span class="row-s">Show the estimate in the chat header</span></span>${sw('tCounter', S.settings.showCounter, 'Token counter')}</div>`,
+      row({ href: '#/text', ic: 'edit', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Reading text', sub: esc(short(textSummary())) }),
+      row({ id: 'dimRow', ic: 'eye', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Dim mode', sub: `<span id="dimSub">${esc(short(dimSummary()))}</span>` }),
+      row({ id: 'styleRow', ic: 'sliders', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Reply style', sub: `<span id="styleSub">${esc(short(styleSummary()))}</span>` }),
+      row({ id: 'soundRow', ic: 'speaker', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Sound' }),
+      trow('spark', 'Auto-summary', 'tAuto', S.settings.autoSummary, 'Long chats are condensed in the background so the story keeps fitting, without sending every message each time.'),
+      trow('bell', 'While you were away', 'tAway', S.settings.awayNotes !== false, 'After a long gap, characters sometimes leave you a message. It uses one reply.'),
+      trow('restart', 'Recap when you come back', 'tRecap', S.settings.recaps !== false, 'After six hours or more away, a short “Previously” appears at the end of the chat. It uses one small Helper request.'),
+      trow('layers', 'Token counter', 'tCounter', S.settings.showCounter, 'Shows the token estimate in the chat’s ⋯ menu and under the chat title.'),
       ttsSupported
-        ? `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon('speaker', 19)}</span><span class="row-tx"><span class="row-t">Read replies aloud</span><span class="row-s">Uses your browser’s voices</span></span>${sw('tRead', S.settings.readAloud, 'Read replies aloud')}</div>` +
+        ? trow('speaker', 'Read replies aloud', 'tRead', S.settings.readAloud, 'Uses your browser’s voices.') +
             row({ id: 'voiceRow', ic: 'user', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Voice', sub: `<span id="voiceName">${esc(v?.name || 'Browser default')}</span>` })
         : ''
     )}
     <h2 class="sec">Content</h2>
     ${group(
-      `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon('shield', 19)}</span><span class="row-tx"><span class="row-t">18+ content</span><span class="row-s" id="matureSub">${matureSub()}</span></span>${sw('tAdult', S.settings.mature, '18+ content')}</div>`
+      trow('shield', '18+ content', 'tAdult', S.settings.mature, 'Characters can write explicit adult scenes, if your AI provider allows them. Characters are always adults. When off, stories fade to black.')
     )}
     <h2 class="sec">Data</h2>
-    ${group(row({ href: '#/scenes', ic: 'layers', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Scenes', sub: (() => { const n = sceneCount(); return n ? `${n} painted ${n === 1 ? 'scene' : 'scenes'}, kept from every chat` : 'Every scene you paint is kept here'; })() }), row({ href: '#/sync', ic: 'refresh', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Sync', sub: esc(syncSummary()) }), row({ href: '#/backup', ic: 'box', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Backup and cards', sub: S.settings.lastBackup ? `Last backup ${new Date(S.settings.lastBackup).toLocaleDateString()}` : 'No backup yet' }))}
+    ${group(row({ href: '#/scenes', ic: 'layers', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Scenes', sub: (() => { const n = sceneCount(); return n ? String(n) : ''; })() }), row({ href: '#/sync', ic: 'refresh', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Sync', sub: esc(syncSummary()) }), row({ href: '#/backup', ic: 'box', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Backup and cards', sub: S.settings.lastBackup ? `Last backup ${new Date(S.settings.lastBackup).toLocaleDateString()}` : 'No backup yet' }))}
     <h2 class="sec">Help</h2>
-    ${group(...GUIDES.map((g) => row({ href: `#/help/${g.id}`, ic: g.ic, title: esc(g.t), sub: esc(g.sub) })))}
-    <div class="note" style="margin-top:18px">${icon('shield', 18)}<span>${isPersistent() ? (S.settings.sync?.connected ? 'Saved in this browser and synced to your own Google Drive. Nothing goes to a server of ours.' : 'Everything is saved in this browser only. Nothing goes to a server of ours.') : 'This browser is blocking storage (private mode?), so changes will be lost when you close the tab.'}</span></div>
-    <p class="credits">Faces: Open Peeps by Pablo Stanley (CC0). Icons: Phosphor (MIT). Platform train: OpenMoji high-speed train, recoloured (CC BY-SA 4.0).</p>
+    ${group(...GUIDES.map((g) => row({ href: `#/help/${g.id}`, ic: g.ic, title: esc(g.t) })))}
+    <div id="aboutBox" hidden><div class="note" style="margin-top:18px">${icon('shield', 18)}<span>${isPersistent() ? (S.settings.sync?.connected ? 'Saved in this browser and synced to your own Google Drive. Nothing goes to a server of ours.' : 'Everything is saved in this browser only. Nothing goes to a server of ours.') : 'This browser is blocking storage (private mode?), so changes will be lost when you close the tab.'}</span></div>
+    <p class="credits">Faces: Open Peeps by Pablo Stanley (CC0). Icons: Phosphor (MIT). Platform train: OpenMoji high-speed train, recoloured (CC BY-SA 4.0).</p></div>
+    ${group(row({ id: 'aboutRow', ic: 'shield', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'About and privacy' }))}
     </div>
   </div>${tabbar('settings')}`;
   return {
@@ -198,9 +201,17 @@ export function settingsView() {
     depth: 0,
     mount(root) {
       bindFind(root);
+      const dq = root.querySelector('#dq');
+      const dBox = root.querySelector('#dSearchBox');
+      root.querySelector('#dSearchBtn').addEventListener('click', () => {
+        dBox.hidden = false;
+        dq.focus();
+      });
+      dq.addEventListener('blur', () => setTimeout(() => !dq.value && (dBox.hidden = true), 150));
+      root.querySelector('#aboutRow')?.addEventListener('click', () => openSheet({ label: 'About and privacy', html: `<h2 class="sheet-title">About and privacy</h2><div class="about-sheet">${root.querySelector('#aboutBox').innerHTML}</div>` }));
       root.querySelector('#soundRow')?.addEventListener('click', () => soundSheet());
-      root.querySelector('#dimRow')?.addEventListener('click', () => dimSheet({ onChange: () => (root.querySelector('#dimSub').textContent = dimSummary()) }));
-      root.querySelector('#styleRow')?.addEventListener('click', () => replyStyleSheet(() => (root.querySelector('#styleSub').textContent = styleSummary())));
+      root.querySelector('#dimRow')?.addEventListener('click', () => dimSheet({ onChange: () => (root.querySelector('#dimSub').textContent = short(dimSummary())) }));
+      root.querySelector('#styleRow')?.addEventListener('click', () => replyStyleSheet(() => (root.querySelector('#styleSub').textContent = short(styleSummary()))));
       const tAdult = root.querySelector('#tAdult');
       bindSwitch(tAdult, async (on) => {
         if (on) {
@@ -214,7 +225,6 @@ export function settingsView() {
         }
         S.settings.mature = on;
         await saveSettings();
-        root.querySelector('#matureSub').textContent = matureSub();
         toast(on ? '18+ content is on' : '18+ content is off. Stories fade to black.');
       });
       bindSwitch(root.querySelector('#tAuto'), (x) => ((S.settings.autoSummary = x), saveSettings()));

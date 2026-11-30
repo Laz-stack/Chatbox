@@ -31,7 +31,7 @@ export function homeView(tab = 'home') {
       <span class="hero-av" data-av="hero:${esc(featured.id)}">${avatarTile(featured, 92, { radius: 26, rot: -4 })}</span>
       <span class="hero-foot">
         <span class="hero-kicker">${avatarBullet(featured, 34)}${started[0] ? (when ? `Continue · ${agoLong(when)}` : 'Continue the chat') : 'Start a chat'}</span>
-        <span class="hero-name${featured.name.length > 11 ? ' long' : ''}"><span class="hero-nm">${esc(featured.name)}</span><span class="hero-sub">${esc(started[0] ? where : featured.tagline || preview)}</span>${started[0] && quote ? `<span class="hero-q">“${esc(quote.slice(0, 140))}”</span>` : ''}</span>
+        <span class="hero-name${featured.name.length > 11 ? ' long' : ''}"><span class="hero-nm">${esc(featured.name)}</span></span>
         <span class="hero-line" aria-hidden="true">${Array.from({ length: dots }, (_, i) => `<i${i === dots - 1 ? ' class="now"' : ''} style="animation-delay:${0.4 + i * 0.06}s"></i>`).join('')}</span>
       </span></a>`;
   } else {
@@ -42,25 +42,29 @@ export function homeView(tab = 'home') {
 
   let banner = '';
   if (!conn || conn.provider === 'demo') {
-    banner = `<a class="banner press" href="${conn ? '#/connection/new' : '#/connection/new'}">${bullet(icon('link', 18), '#FDCD15', '#0A0A0A', 40)}<span class="bt"><b>Connect your AI</b><span>You're on demo replies. Add your own API key to chat for real.</span></span>${icon('chev', 18)}</a>`;
+    banner = `<a class="banner press" href="${conn ? '#/connection/new' : '#/connection/new'}">${bullet(icon('link', 18), '#0A0A0A', '#ECECEC', 40)}<span class="bt"><b>Connect your AI</b><span class="bt-s">Demo replies</span></span>${icon('chev', 18)}</a>`;
   } else if (S.settings.remindBackup && started.length && Date.now() - (S.settings.lastBackup || Math.min(...started.map((x) => x.chat.startedAt || x.chat.updatedAt))) > 7 * 864e5) {
     // Due a week after the last backup, or a week after the first chat began (not right after the first message).
-    banner = `<a class="banner press" href="#/backup">${bullet(icon('download', 18), '#FE6500', '#0A0A0A', 40)}<span class="bt"><b>Back up your chats</b><span>${S.settings.lastBackup ? 'Last backup ' + ago(S.settings.lastBackup) + ' ago' : 'Everything lives only in this browser'}.</span></span>${icon('chev', 18)}</a>`;
+    banner = `<a class="banner press" href="#/backup">${bullet(icon('download', 18), '#0A0A0A', '#ECECEC', 40)}<span class="bt"><b>Back up your chats</b></span>${icon('chev', 18)}</a>`;
   }
 
   // Departures board: the three most recent chats, on a cream signboard with a yellow header.
   const now = new Date();
-  const board = started.length
-    ? `<div class="board"><div class="bd-head"><span>Departures</span><span class="num">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</span></div>${started
+  const featuredChat = featured ? latestChat(featured.id) : null;
+  const rows = started.filter((x) => x.ix || x.chat.id !== featuredChat?.id);
+  const board = rows.length
+    ? `<div class="board"><div class="bd-head"><span>Departures</span><span class="num">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</span></div>${rows
         .slice(0, 3)
         .map(
           ({ c, chat, ix }) =>
             ix
-              ? `<a class="bd-row press" href="#/chat/${ix.id}" aria-label="Open ${esc(ix.title)}"><span class="num t">${boardTime(chat.updatedAt)}</span>${groupAvatar(ix, 30)}<span class="bd-tx"><b>${esc(ix.title)}</b><span>${esc(plain(named(textOf(lastMessage(chat)), character(lastMessage(chat)?.speaker) || ix.people[0])))}</span></span></a>`
-              : `<a class="bd-row press" href="#/chat/${chat.id}" aria-label="Chat with ${esc(c.name)}"><span class="num t">${boardTime(chat.updatedAt)}</span>${avatarBullet(c, 30, '', `dep:${c.id}`)}<span class="bd-tx"><b>${esc(c.name)}</b><span>${esc(plain(named(textOf(lastMessage(chat)), c)) || c.tagline)}</span></span></a>`
+              ? `<a class="bd-row press" href="#/chat/${ix.id}" aria-label="Open ${esc(ix.title)}"><span class="num t">${boardTime(chat.updatedAt)}</span>${groupAvatar(ix, 30)}<span class="bd-tx"><b>${esc(ix.title)}</b></span></a>`
+              : `<a class="bd-row press" href="#/chat/${chat.id}" aria-label="Chat with ${esc(c.name)}"><span class="num t">${boardTime(chat.updatedAt)}</span>${avatarBullet(c, 30, '', `dep:${c.id}`)}<span class="bd-tx"><b>${esc(c.name)}</b></span></a>`
         )
         .join('')}<a class="bd-foot press" href="#/lines/recent">All departures ${icon('chev', 14)}</a></div>`
-    : `<div class="board"><div class="bd-head"><span>Departures</span></div><a class="bd-empty press" href="#/">No departures yet. Pick a line and say hello. ${icon('chev', 14)}</a></div>`;
+    : started.length
+    ? ''
+    : `<div class="board"><div class="bd-head"><span>Departures</span></div><a class="bd-empty press" href="#/">No departures yet ${icon('chev', 14)}</a></div>`;
 
   // Logbook: starred moments from every chat, each ticket in its character's own colour.
   const log = logbook();
@@ -73,7 +77,7 @@ export function homeView(tab = 'home') {
     const t = q ? `“${q.text}”` : named(textOf(m), c);
     return `<a class="stub press" href="#/chat/${chat.id}/m/${m.id}" style="--c:${col};--ink:${inkOn(col)}"><span class="stub-l">${avatarBullet(c, 32)}</span><span class="stub-r"><span class="stub-m"><b>${esc(q?.name || c.name)}</b><span>${agoLong(at)}</span></span><span class="stub-p">${formatMessage(t.length > 200 ? t.slice(0, 197) + '…' : t)}</span></span></a>`;
   };
-  const logbookHTML = `<div class="blk logbook"><div class="hrow"><h2 class="h">Logbook</h2>${log.length > 3 ? `<a class="small press" href="#/lines/starred">See all ${log.length}</a>` : `<span class="small">${log.length ? log.length + ' starred' : 'Starred moments'}</span>`}</div>
+  const logbookHTML = !log.length ? '' : `<div class="blk logbook"><div class="hrow"><h2 class="h">Logbook</h2>${log.length > 3 ? `<a class="small press" href="#/lines/starred">See all ${log.length}</a>` : `<span class="small">${log.length ? log.length + ' starred' : 'Starred moments'}</span>`}</div>
     ${log.length ? `<div class="roll">${log.slice(0, 3).map(stub).join('')}</div>` : `<div class="log-empty">${icon('star', 20)}<span>Long-press any message in a chat and tap <b>Star</b>. Your favourite moments land here.</span></div>`}</div>`;
 
   const html = `<div class="screen">

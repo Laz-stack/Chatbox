@@ -37,7 +37,7 @@ const lastAt = (id) => latestChat(id)?.updatedAt || 0;
 const whenText = (id, n) => (n ? (ago(lastAt(id)) === 'now' ? 'just now' : `${ago(lastAt(id))} ago`) : 'new');
 // Card pictures are the character's own picture as saved (no smaller copy): the browser scales it
 // down while drawing, so the card is as sharp as the screen allows.
-const artOf = (c) => (c.avatarImage ? `<img src="${esc(c.avatarImage)}" alt="" loading="lazy" decoding="async">` : faceSVG(c, 300, 'happy', c.line?.color || '#2EAA67').replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" '));
+const artOf = (c, quiet) => (c.avatarImage ? `<img src="${esc(c.avatarImage)}" alt="" loading="lazy" decoding="async">` : faceSVG(c, 300, 'happy', quiet ? '#1E1E1E' : c.line?.color || '#2EAA67').replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" '));
 const tagPills = (x) => {
   const t = tagsOf(x).slice(0, 2);
   return t.length ? `<span class="pst-tags">${t.map((y) => `<span>${esc(y)}</span>`).join('')}</span>` : '';
@@ -45,22 +45,20 @@ const tagPills = (x) => {
 function poster(c) {
   const n = shownChats(c.id).length;
   const col = c.line?.color || '#2EAA67';
-  return `<a class="pst press" href="#/chat/${c.id}" data-card="char:${esc(c.id)}" data-name="${esc(c.name)}" style="--c:${col}" aria-label="${esc(c.name)}, ${n ? `${n} chat${n === 1 ? '' : 's'}` : 'no chats yet'}${tagsOf(c).length ? `, tags ${esc(tagsOf(c).slice(0, 2).join(', '))}` : ''}" aria-describedby="cardHint"><span class="pst-art" data-av="line:${esc(c.id)}">${artOf(c)}<span class="pst-cnt${n ? '' : ' none'}">${n ? `${n} chat${n === 1 ? '' : 's'}` : 'no chats yet'}</span></span><b>${esc(c.name)}</b><small>${esc(cleanTagline(c.tagline, c.name) || 'No tagline')}</small>${tagPills(c)}<span class="pst-meta"><i aria-hidden="true"></i>${whenText(c.id, n)}</span></a>`;
+  return `<a class="pst press" href="#/chat/${c.id}" data-card="char:${esc(c.id)}" data-name="${esc(c.name)}" style="--c:${col}" aria-label="${esc(c.name)}, ${n ? `${n} chat${n === 1 ? '' : 's'}` : 'no chats yet'}${tagsOf(c).length ? `, tags ${esc(tagsOf(c).slice(0, 2).join(', '))}` : ''}" aria-describedby="cardHint"><span class="pst-art" data-av="line:${esc(c.id)}">${artOf(c, true)}${n ? '<i class="pst-dot" aria-hidden="true"></i>' : ''}</span><b>${esc(c.name)}</b></a>`;
 }
 function groupPoster(ix) {
   const chat = latestChat(ix.id);
   const n = chat && chat.messages.some((m) => m.role === 'user') ? 1 : 0;
   const img = ix.picture || (ix.useScene ? null : ix.cover);
-  return `<a class="pst press" href="#/chat/${ix.id}" data-card="ix:${esc(ix.id)}" data-name="${esc(ix.title)}" style="--c:#ECECEC" aria-label="${esc(ix.title)}, group" aria-describedby="cardHint"><span class="pst-art">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="pst-mos">${groupAvatar(ix, 300)}</span>`}<span class="pst-cnt">${ix.mode === 'scene' ? 'Carriage' : 'Interchange'}</span></span><b>${esc(ix.title)}</b><small>${ix.people.map((p) => esc(p.name)).join(', ')}</small>${tagPills(ix)}<span class="pst-meta"><i aria-hidden="true"></i>${n ? whenText(ix.id, 1) : 'not started'}</span></a>`;
+  return `<a class="pst press" href="#/chat/${ix.id}" data-card="ix:${esc(ix.id)}" data-name="${esc(ix.title)}" style="--c:#ECECEC" aria-label="${esc(ix.title)}, group" aria-describedby="cardHint"><span class="pst-art">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : `<span class="pst-mos">${groupAvatar(ix, 300)}</span>`}${n ? '<i class="pst-dot" aria-hidden="true"></i>' : ''}</span><b>${esc(ix.title)}</b></a>`;
 }
-const posterSec = (title, n, cards, of = 0) => (n ? `<h2 class="ln-sec">${title}<span class="num">${of ? `${n} of ${of}` : n}</span></h2><div class="pst-grid">${cards}</div>` : '');
+const posterSec = (title, n, cards) => (n ? `${title === 'Characters' ? '' : `<h2 class="ln-sec">${title}</h2>`}<div class="pst-grid">${cards}</div>` : '');
 const filterCount = () => tagPick.length + tagNot.length + (nameQ.trim() ? 1 : 0);
 const filterRow = () =>
-  `<div class="ln-frow"><button type="button" class="ln-fbtn press" id="lnFilt" aria-haspopup="dialog">Filters${filterCount() ? `<em>${filterCount()}</em>` : ''}</button></div>${
-    filterCount()
-      ? `<div class="ln-picked">${nameQ.trim() ? `<button type="button" class="ln-pk press" data-untag="#name" aria-label="Remove name filter ${esc(nameQ.trim())}">Name: ${esc(nameQ.trim())}<i aria-hidden="true">✕</i></button>` : ''}${tagPick.map((t) => `<button type="button" class="ln-pk press" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}${tagNot.map((t) => `<button type="button" class="ln-pk not press" data-untag="!${esc(t)}" aria-label="Remove excluded tag ${esc(t)}">not ${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}<button type="button" class="ln-pk reset press" data-untag="*">Reset</button></div>`
-      : ''
-  }`;
+  filterCount()
+    ? `<div class="ln-picked">${nameQ.trim() ? `<button type="button" class="ln-pk press" data-untag="#name" aria-label="Remove name filter ${esc(nameQ.trim())}">Name: ${esc(nameQ.trim())}<i aria-hidden="true">✕</i></button>` : ''}${tagPick.map((t) => `<button type="button" class="ln-pk press" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}${tagNot.map((t) => `<button type="button" class="ln-pk not press" data-untag="!${esc(t)}" aria-label="Remove excluded tag ${esc(t)}">not ${esc(t)}<i aria-hidden="true">✕</i></button>`).join('')}<button type="button" class="ln-pk reset press" data-untag="*">Reset</button></div>`
+    : '';
 
 // ---------- Browse entries: every shown character and group, as one card each ----------
 export function browseEntries() {
@@ -298,11 +296,11 @@ export function linesView(filter) {
   };
 
   const html = `<div class="screen">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-      ${title2('All lines', 'Where to?')}
-      <label class="ibtn press" title="Import a character card" style="cursor:pointer">${icon('upload')}<span class="vh">Import a character card</span><input type="file" accept=".zip,.png,.json,application/zip,image/png,application/json" id="linesCardIn" class="vh" multiple></label>
+    <div class="d-top">
+      ${title2('All lines')}
+      <span class="d-btns"><button type="button" class="rb2 press" id="lnSearchBtn" aria-controls="lnSearchBox" aria-label="Search lines and messages">${icon('search', 22)}</button>${filter === 'all' ? `<button type="button" class="rb2 press" id="lnFiltTop" aria-haspopup="dialog" aria-label="Filters${filterCount() ? `, ${filterCount()} active` : ''}">${icon('sliders', 22)}<em class="rb2-n"${filterCount() ? '' : ' hidden'}>${filterCount()}</em></button>` : ''}</span>
     </div>
-    <label class="search">${icon('search', 20)}<input id="q" type="search" placeholder="Name, line or something they said" aria-label="Search lines and messages" autocomplete="off" enterkeyhint="search"></label>
+    <label class="search" id="lnSearchBox" hidden>${icon('search', 20)}<input id="q" type="search" placeholder="Name, line or something they said" aria-label="Search lines and messages" autocomplete="off" enterkeyhint="search"></label>
     <div class="chips-f" role="tablist" aria-label="Show">${FILTERS.map(([k, l]) => `<a class="press${k === filter ? ' on' : ''}" role="tab" aria-selected="${k === filter}" href="#/lines/${k}">${l}</a>`).join('')}</div>
     <p class="vh" id="swHint">Left arrow: Hide and Delete for this row.</p>
     <p class="vh" id="cardHint">Long-press, or the left arrow: Hide and Delete.</p>
@@ -322,11 +320,25 @@ export function linesView(filter) {
         base = `<div class="blk-tight">${body()}</div>`;
         const q = input.value.trim();
         results.innerHTML = q ? searchResults(q) : base;
+        root.querySelector('#lnFiltTop .rb2-n') && ((root.querySelector('#lnFiltTop .rb2-n').textContent = filterCount()), (root.querySelector('#lnFiltTop .rb2-n').hidden = !filterCount()));
       };
       if (wantSearch) {
         wantSearch = false;
         setTimeout(() => input.focus(), 380);
       }
+      const sBox = root.querySelector('#lnSearchBox');
+      root.querySelector('#lnSearchBtn').addEventListener('click', () => {
+        sBox.hidden = false;
+        input.focus();
+      });
+      input.addEventListener('blur', () => setTimeout(() => !input.value && (sBox.hidden = true), 150));
+      if (wantSearch) sBox.hidden = false;
+      const badge = () => {
+        const n = root.querySelector('#lnFiltTop .rb2-n');
+        if (n) (n.textContent = filterCount()), (n.hidden = !filterCount());
+        root.querySelector('#lnFiltTop')?.setAttribute('aria-label', `Filters${filterCount() ? `, ${filterCount()} active` : ''}`);
+      };
+      root.querySelector('#lnFiltTop')?.addEventListener('click', () => filterSheet(() => (redraw(), badge()), false));
       bindSwipes(results, redraw);
       bindCards(root, results, redraw);
       const run = debounce(() => {
@@ -340,7 +352,7 @@ export function linesView(filter) {
       chips.addEventListener('scroll', edge, { passive: true });
       edge();
       chips.querySelector('.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-      root.querySelector('#linesCardIn').addEventListener('change', async (e) => {
+      root.querySelector('#linesCardIn')?.addEventListener('change', async (e) => {
         startImport([...e.target.files]);
         e.target.value = '';
       });
@@ -359,7 +371,7 @@ function bindCards(root, results, redraw) {
       else if (v.startsWith('!')) tagNot = tagNot.filter((t) => t !== v.slice(1));
       else tagPick = tagPick.filter((t) => t !== v);
       redraw();
-      results.querySelector('#lnFilt')?.focus();
+      document.querySelector('#lnFiltTop')?.focus();
       return;
     }
     if (e.target.closest('#lnFilt')) filterSheet(redraw, false);
@@ -372,10 +384,10 @@ function bindCards(root, results, redraw) {
     const cards = [...results.querySelectorAll('.pst[data-card]')];
     const i = cards.indexOf(card);
     const next = cards[i + 1] || cards[i - 1];
-    const sel = next ? `.pst[data-card="${CSS.escape(next.dataset.card)}"]` : '#lnFilt';
+    const sel = next ? `.pst[data-card="${CSS.escape(next.dataset.card)}"]` : '#lnFiltTop';
     return () => {
       redraw();
-      setTimeout(() => (results.querySelector(sel) || results.querySelector('#lnFilt'))?.focus(), 320);
+      setTimeout(() => (results.querySelector(sel) || document.querySelector('#lnFiltTop'))?.focus(), 320);
     };
   };
   const menu = (card) => {
@@ -494,7 +506,7 @@ export function filterSheet(redraw, browse = false) {
         sortBy = sort;
         close();
         redraw();
-        setTimeout(() => (document.querySelector('#lnFilt') || document.querySelector('#pfMore'))?.focus(), 340); // after the sheet hands focus back
+        setTimeout(() => (document.querySelector('#lnFiltTop') || document.querySelector('#pfMore'))?.focus(), 340); // after the sheet hands focus back
       });
     },
   });
