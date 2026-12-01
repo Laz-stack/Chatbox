@@ -2904,3 +2904,8 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .cm-acc[open] > .cm-sum { margin-bottom: 8px; }
 .cm-sum:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .cm-chv { transition: none; } }
+
+/* menu bars: dark pills, not bright */
+.cm-sum { background: var(--plate2); color: var(--cream); }
+.cm-sum em { color: var(--muted); }
+.cm-acc[open] > .cm-sum { background: var(--plate2); box-shadow: inset 0 0 0 1.5px rgba(236, 236, 236, .28); }
