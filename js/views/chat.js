@@ -2817,9 +2817,10 @@ export async function chatView(id, focusId = null) {
     }
 
     // ---------- header menu ----------
-    function chatMenu(items) {
+    function chatMenu(items, opts = {}) {
       const quick = items.filter((x) => x && x.quick);
-      let html = `<h2 class="vh">Chat options</h2><div class="cm-quick">${quick.map((x) => `<button type="button" class="cm-q press" data-k="${items.indexOf(x)}">${icon(x.icon, 22)}<b>${esc(x.label)}</b></button>`).join('')}</div>`;
+      const heroPic = ix ? groupAvatar(ix, 220) : ch.avatarImage ? `<img src="${esc(ch.avatarImage)}" alt="">` : avatarTile(ch, 160, { radius: 40 });
+      let html = (opts.hero ? `<div class="cm-hero"><div class="cm-hp" aria-hidden="true">${heroPic}</div><div class="cm-hn"><b>${esc(ix ? ix.title : ch.name)}</b><small>${esc(opts.heroSub || '')}</small></div></div>` : '') + (opts.title ? `<h2 class="cm-title">${esc(opts.title)}</h2>` : '<h2 class="vh">Chat options</h2>') + (quick.length ? `<div class="cm-quick">${quick.map((x) => `<button type="button" class="cm-q press" data-k="${items.indexOf(x)}">${icon(x.icon, 22)}<b>${esc(x.label)}</b></button>`).join('')}</div>` : '');
       let open = false;
       for (const [k, x] of items.entries()) {
         if (!x || x.quick) continue;
@@ -2835,8 +2836,8 @@ export async function chatView(id, focusId = null) {
       }
       if (open) html += '</div>';
       openSheet({
-        label: 'Chat options',
-        html: `<div class="cm">${html}</div>`,
+        label: opts.title || 'Chat options',
+        html: `<div class="cm${opts.hero ? ' cm-has-hero' : ''}">${html}</div>`,
         onMount(s, close) {
           s.addEventListener('click', (e) => {
             const b = e.target.closest('[data-k]');
@@ -2844,14 +2845,13 @@ export async function chatView(id, focusId = null) {
             close();
             setTimeout(() => items[+b.dataset.k].on(), 60);
           });
-          setTimeout(() => s.querySelector('.cm-q')?.focus({ preventScroll: true }), 80);
+          setTimeout(() => (s.querySelector('.cm-q') || s.querySelector('.cm-row'))?.focus({ preventScroll: true }), 80);
         },
       });
     }
     // The ⋯ menu (Station board): a sheet from the bottom with the four most-used actions as big buttons,
     // then everything else in labelled groups. '#Name' starts a group; quick items become the buttons.
-    root.querySelector('#moreBtn').addEventListener('click', () =>
-      chatMenu([
+    const menuRows = () => [
         { quick: true, icon: 'search', label: 'Find', on: openFind },
         { quick: true, icon: 'pin', label: (chat.marks || []).length ? `Bookmarks ${chat.marks.length}` : 'Bookmarks', on: bookmarksSheet },
         { quick: true, icon: 'bell', label: 'Sound', on: () => soundSheet({ chat, ch, ix, onChange: updSnd }) },
@@ -2933,8 +2933,49 @@ export async function chatView(id, focusId = null) {
             });
           },
         }]),
-      ])
-    );
+      ];
+    // The simple menu: a picture on top, three big buttons, and a few rows. Related things live in one row that
+    // opens a short list (a "hub") with a Back row; everything is still reachable, one tap deeper.
+    function mainMenu() {
+      const rows = menuRows();
+      const R = (re) => rows.find((x) => x && typeof x === 'object' && re.test(x.label));
+      const keep = (x) => (x ? { ...x, quick: false } : null);
+      const back = { icon: 'back', label: 'Back', on: mainMenu };
+      const hub = (icon, label, sub, parts) => ({ icon, label, sub, on: () => chatMenu([back, ...parts.filter(Boolean)], { title: label }) });
+      const marks = (chat.marks || []).length;
+      const bm = keep(R(/^Bookmarks/));
+      const sign = R(/^Station sign$/);
+      const hide = R(/^(Hide|Show) this chat/);
+      const del = R(/^Delete this chat$/);
+      const reset = R(/^Start a new chat$/);
+      const newChat = R(/^New chat$/);
+      const chatsWith = R(/^Chats with /);
+      const here = hereOf(chat);
+      const items = [
+        { quick: true, icon: 'search', label: marks ? `Find · ${marks}` : 'Find', on: () => chatMenu([back, { icon: 'search', label: 'Search this chat', on: openFind }, bm], { title: 'Find' }) },
+        R(/^Sound$/),
+        R(/^Text$/),
+        '#This chat',
+        R(/^Edit (character|carriage|interchange)$/),
+        ...(ix ? [R(/^Switch to /), sign] : [hub('image', 'Station picture', chat.winOff ? 'Hidden · picture and sign' : 'Picture and sign', [R(/^Window$/), sign])]),
+        R(/^You/),
+        ...(ix ? [] : [hub('file', 'Chats', 'New chat and your other chats', [newChat, chatsWith])]),
+        hub('eyeoff', 'Hide or delete…', 'Hide it or delete it', [hide, del, reset]),
+        '#Story',
+        hub('route', 'Story so far', 'Map, chapters, recap', [R(/^Route map$/), R(/^Chapters$/), R(/^Recap so far$/)]),
+        hub('heart', 'People', 'Bonds and diary', [R(/^Bonds$/), R(/^Diary$/)]),
+        hub('mappin', 'World', [here?.name, clockOn(chat) ? longText(chat.clock) : ''].filter(Boolean).join(' · ') || 'Map, quests, time', [R(/^World map/), R(/^(Quests and items|Adventure mode)$/), R(/^Story time/)]),
+        '#Memory',
+        R(/^Memory and notes$/),
+        R(/^Scenes/),
+        '#Replies',
+        R(/^Reply style$/),
+        R(/^Voice mode/),
+        hub('download', 'More', 'Voice, prompt, export', [R(/^(Voices|.*’s voice)$/), R(/^Final prompt$/), R(/^Export as story$/), R(/^Export card/)]),
+      ].filter((x) => x !== null && x !== undefined);
+      chatMenu(items, { hero: true, heroSub: connText(conn0) });
+    }
+    root.querySelector('#moreBtn').addEventListener('click', mainMenu);
 
     // ---------- branch: a new chat that starts as a copy of this one up to message i ----------
     async function branch(i) {
