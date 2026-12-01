@@ -3015,3 +3015,24 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .act-card .tw-btns button { background: rgba(10, 10, 10, .1); color: var(--bg); }
 .act-card .tw-btns .tw-p { background: var(--bg); color: var(--cream); }
 @media (prefers-reduced-motion: reduce) { .chat > .act-tab, .chat > .act-dim, .chat > .act-drawer { transition: none; } .act-tab.ping { animation: none; } }
+
+/* activity drawer review fixes */
+.chat > .act-card { right: 148px; min-width: 150px; color: var(--bg); }
+.act-card p { color: color-mix(in srgb, var(--bg) 85%, transparent); }
+.act-k, .act-r small { color: color-mix(in srgb, var(--bg) 62%, transparent); }
+.act-r { border-top-color: color-mix(in srgb, var(--bg) 14%, transparent); }
+.act-face i { background: color-mix(in srgb, var(--plate) 90%, #000); display: grid; gap: 1px; overflow: hidden; }
+.act-face i span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-card .tw-btns button { background: color-mix(in srgb, var(--bg) 12%, transparent); color: var(--bg); }
+.act-card .tw-btns .tw-p { background: var(--bg); color: var(--cream); }
+.act-drawer .act-tile.sel { box-shadow: 0 0 0 3px var(--yellow); }
+.act-tile span { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat > .act-drawer { overscroll-behavior: contain; }
+.act-tab::after { content: ''; position: absolute; inset: 0 -12px; }
+.act-tab.ping { animation: actPing2 .7s var(--out); }
+@keyframes actPing2 { 0% { translate: 10px 0; } 60% { translate: -4px 0; } 100% { translate: 0 0; } }
+.chat.act-open .act-tab.ping { animation: none; }
+.act-go { min-height: 44px; display: grid; place-items: center; padding: 0; }
+.chat:has(.act-tab:not([hidden])) .log { padding-right: 32px; }
+@media (prefers-reduced-transparency: reduce) { .chat > .act-dim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(0, 0, 0, .74); } }
+@supports not (backdrop-filter: blur(1px)) { .chat > .act-dim { background: rgba(0, 0, 0, .74); } }

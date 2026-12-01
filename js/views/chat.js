@@ -185,8 +185,8 @@ export async function chatView(id, focusId = null) {
     <div class="win${winPics().length ? ' has-pic' : ''}${chat.winFold ? ' fold' : ''}" id="win"${chat.winOff ? ' hidden' : ''} data-k="${esc(winKey())}"><div class="win-pic" id="winPic"${ix ? '' : ` data-av="win:${esc(ch.id)}"`}>${winPicHTML()}</div><button type="button" class="sign press" id="signBtn" aria-controls="winPic" aria-label="Where you are">${signHTML()}</button></div>
     <button type="button" class="act-tab" id="actTab" aria-expanded="false" aria-controls="actDrawer" hidden><b id="actN"></b><span aria-hidden="true"></span></button>
     <div class="act-dim" id="actDim" hidden></div>
-    <aside class="act-drawer" id="actDrawer" role="dialog" aria-label="Activity" hidden></aside>
-    <div class="act-card" id="actCard" role="region" aria-label="Details" aria-live="polite" hidden></div>
+    <aside class="act-drawer" id="actDrawer" role="dialog" aria-modal="true" aria-label="Activity" hidden></aside>
+    <div class="act-card" id="actCard" role="group" aria-label="Details" hidden></div>
     <p class="vh" id="msgHint">Enter opens message actions.</p>
     <div class="log${story ? ' story' : ''}" id="log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Chat with ${esc(ch.name)}"></div>
     <div class="mk-dock"><button type="button" class="mk-back press" id="mkBack" hidden></button></div>
@@ -425,6 +425,7 @@ export async function chatView(id, focusId = null) {
       })()}${star}</div>${picsHTML(m)}${chronHTML(m)}${toolsHTML(m, i)}</div></div>${movesHTML(m, i)}`;
     }
     function renderAll() {
+      queueMicrotask(() => setActivity());
       const cut = chat.summary?.upto || 0;
       let h = '';
       chat.messages.forEach((m, i) => {
@@ -1231,6 +1232,7 @@ export async function chatView(id, focusId = null) {
       try {
         const res = await chronicle({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn, settings: S.settings });
         if (res.changes.length || res.stations.length || res.time || res.ties || res.adv || res.place || res.chapter || res.facts) target.chron = { bonds: res.changes, stations: res.stations.map((s) => s.title), ...(res.chapter ? { chapter: res.chapter } : {}), ...(res.facts ? { facts: res.facts } : {}), ...(res.time ? { time: res.time } : {}), ...(res.ties ? { ties: res.ties } : {}), ...(res.adv ? { adv: res.adv } : {}), ...(res.place ? { place: res.place } : {}) };
+        if (target.chron) target.chron.at = Date.now();
         if (res.place) setScene();
         if (res.stations.length && chat.picAuto && picConn() && (!isNm() || nmPrefs().token.trim()) && !destroyed) runPaint(target, chat.picStyle || picPrefs().style, { auto: true });
         await saveChat(chat, false);
@@ -1343,16 +1345,18 @@ export async function chatView(id, focusId = null) {
     }
     // ---------- Activity drawer: what the helper changed, and twists, in a drawer on the right edge ----------
     const drawerOn = () => S.settings.activity !== 'off';
-    const actSeenOffer = () => chat.twistOffer && chat.actSeenOffer !== chat.twistOffer.title;
+    const actSeenOffer = () => chat.twistOffer && chat.actSeenOffer !== (chat.twistOffer.at || chat.twistOffer.title);
+    let lastActN = 0;
+    let actTimer = null;
     function actItems() {
       const cast = ix ? ix.people : castOf(ch);
-      const seen = chat.actSeen || 0;
+      chat.actSeenAt ??= Date.now(); // chats from before the drawer start at nothing new
       const start = Math.max(0, chat.messages.length - 30);
       const out = { people: new Map(), place: [], adv: [], memory: [], chapter: [], stations: [] };
       chat.messages.forEach((m, i) => {
         const c = m.chron;
         if (i < start || !c) return;
-        const fresh = i >= seen;
+        const fresh = (c.at || 0) > chat.actSeenAt;
         for (const x of c.bonds || []) {
           const p = cast.find((q) => q.id === x.who);
           if (!p) continue;
@@ -1381,11 +1385,14 @@ export async function chatView(id, focusId = null) {
       }
       const o = actItems();
       const n = freshCount(o);
+      const rose = n > lastActN;
+      lastActN = n;
       tab.hidden = !actHasAny(o);
+      if (actOpen) refreshDrawer(o);
       tab.classList.toggle('new', n > 0);
       root.querySelector('#actN').textContent = n > 99 ? '99+' : n || '';
       tab.setAttribute('aria-label', n ? `Activity, ${n} new` : 'Activity');
-      if (pulse && n) {
+      if (pulse && rose) {
         tab.classList.remove('ping');
         void tab.offsetWidth;
         tab.classList.add('ping');
@@ -1393,18 +1400,21 @@ export async function chatView(id, focusId = null) {
     }
     // The biggest part of a change, for a small tile ("Affection ↑4" out of "Trust ↑1, Affection ↑4, Tension ↑9").
     const shortChange = (t) => String(t).split(/,\s*/).sort((x, y) => (+(y.match(/\d+/) || 0)) - (+(x.match(/\d+/) || 0)))[0] || t;
-    function tileHTML(kind, label, count, fresh, iconName, extra = '') {
-      return `<button type="button" class="act-tile press${fresh ? ' hot' : ''}" data-act="${kind}"${extra}>${count > 1 ? `<em>${count}</em>` : ''}${icon(iconName, 22)}<span>${label}</span></button>`;
+    function tileHTML(kind, label, list, iconName) {
+      const n = Array.isArray(list) ? list.length : 1;
+      const fresh = Array.isArray(list) ? list.filter((x) => x.fresh).length : 1;
+      const shown = fresh || n;
+      return `<button type="button" class="act-tile press${fresh ? ' hot' : ''}" data-act="${kind}">${shown > 1 ? `<em>${shown}</em>` : ''}${icon(iconName, 22)}<span>${label}</span></button>`;
     }
     function drawerHTML(o) {
       let h = '';
-      if (chat.twistOffer) h += tileHTML('twist', 'Twist', 1, actSeenOffer(), 'dice');
-      for (const [id, x] of o.people) h += `<button type="button" class="act-tile act-face press${x.fresh ? ' hot' : ''}" data-act="person" data-id="${esc(id)}" aria-label="${esc(x.p.name)}: ${esc(x.rows[x.rows.length - 1].text)}">${avatarTile(x.p, 88, { radius: 24 })}<i>${esc(x.p.name.split(/\s+/)[0])}<br>${esc(shortChange(x.rows[x.rows.length - 1].text))}</i></button>`;
-      if (o.place.length) h += tileHTML('place', o.place.at(-1).created ? 'New place' : 'Place', 1, o.place.some((x) => x.fresh), 'route');
-      if (o.adv.length) h += tileHTML('adv', 'Quests', o.adv.length, o.adv.some((x) => x.fresh), 'dice');
-      if (o.memory.length) h += tileHTML('memory', 'Memory', o.memory.length, o.memory.some((x) => x.fresh), 'book');
-      if (o.chapter.length) h += tileHTML('chapter', 'Chapter', 1, o.chapter.some((x) => x.fresh), 'book');
-      if (o.stations.length) h += tileHTML('stations', 'Stations', o.stations.length, o.stations.some((x) => x.fresh), 'route');
+      if (chat.twistOffer) h += tileHTML('twist', 'Twist', [{ fresh: !!actSeenOffer() }], 'dice');
+      for (const [id, x] of o.people) h += `<button type="button" class="act-tile act-face press${x.fresh ? ' hot' : ''}" data-act="person" data-id="${esc(id)}" aria-label="${esc(x.p.name)}: ${esc(x.rows[x.rows.length - 1].text)}">${avatarTile(x.p, 88, { radius: 24 })}<i><span>${esc(x.p.name.split(/\s+/)[0])}</span><span>${esc(shortChange(x.rows[x.rows.length - 1].text))}</span></i></button>`;
+      if (o.place.length) h += tileHTML('place', o.place.at(-1).created ? 'New place' : 'Place', [o.place.at(-1)], 'mappin');
+      if (o.adv.length) h += tileHTML('adv', 'Quests', o.adv, 'dice');
+      if (o.memory.length) h += tileHTML('memory', 'Memory', o.memory, 'spark');
+      if (o.chapter.length) h += tileHTML('chapter', 'Chapter', [o.chapter.at(-1)], 'book');
+      if (o.stations.length) h += tileHTML('stations', 'Stations', o.stations, 'route');
       return h || '<p class="act-none">Nothing yet</p>';
     }
     function cardHTML(btn, o) {
@@ -1427,9 +1437,11 @@ export async function chatView(id, focusId = null) {
       if (k === 'stations') return `<div class="act-k">NEW STATIONS</div>${o.stations.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/route/${id}`, 'Open the route map')}`;
       return '';
     }
-    function closeAct() {
+    const ACT_BEHIND = '.chat-head, #win, #log, #twOffer, #chips, #nextbar, #composer';
+    function closeAct(refocus = true) {
       if (!actOpen) return;
       actOpen = false;
+      root.querySelectorAll(ACT_BEHIND).forEach((x) => x.removeAttribute('inert'));
       const chatEl2 = root.querySelector('#chat');
       chatEl2.classList.remove('act-open');
       const dim = root.querySelector('#actDim');
@@ -1438,15 +1450,23 @@ export async function chatView(id, focusId = null) {
       card.hidden = true;
       root.querySelector('#actTab').setAttribute('aria-expanded', 'false');
       const done = () => {
+        if (actOpen) return;
         dim.hidden = true;
         dr.hidden = true;
       };
+      clearTimeout(actTimer);
       if (reducedMotion()) done();
-      else setTimeout(done, 280);
-      root.querySelector('#actTab').focus({ preventScroll: true });
+      else actTimer = setTimeout(done, 280);
+      if (refocus) root.querySelector('#actTab').focus({ preventScroll: true });
+    }
+    function refreshDrawer(o) {
+      const dr = root.querySelector('#actDrawer');
+      if (dr && !dr.hidden) dr.innerHTML = drawerHTML(o);
     }
     function openAct() {
       if (actOpen || !drawerOn()) return;
+      clearTimeout(actTimer);
+      document.activeElement?.blur?.();
       const o = actItems();
       const dr = root.querySelector('#actDrawer');
       const dim = root.querySelector('#actDim');
@@ -1456,10 +1476,12 @@ export async function chatView(id, focusId = null) {
       void dr.offsetWidth;
       actOpen = true;
       root.querySelector('#chat').classList.add('act-open');
+      root.querySelectorAll(ACT_BEHIND).forEach((x) => x.setAttribute('inert', ''));
       root.querySelector('#actTab').setAttribute('aria-expanded', 'true');
       // Looked at: the number goes back to nothing (the tiles keep showing what was new until you leave).
-      chat.actSeen = chat.messages.length;
-      if (chat.twistOffer) chat.actSeenOffer = chat.twistOffer.title;
+      chat.actSeenAt = Date.now();
+      if (chat.twistOffer) chat.actSeenOffer = chat.twistOffer.at || chat.twistOffer.title;
+      lastActN = 0;
       saveChat(chat, false);
       const tab = root.querySelector('#actTab');
       tab.classList.remove('new', 'ping');
@@ -1482,14 +1504,26 @@ export async function chatView(id, focusId = null) {
       const b = e.target.closest('[data-tw]');
       if (b && chat.twistOffer) {
         const t = chat.twistOffer;
-        closeAct();
+        closeAct(false);
         if (b.dataset.tw === 'go') acceptTwist(t);
         else dodgeTwist();
         return;
       }
-      if (e.target.closest('.act-go')) closeAct();
+      const cg = e.target.closest('[data-chapgo]');
+      if (cg) {
+        closeAct(false);
+        return goChapter(cg.dataset.chapgo);
+      }
+      if (e.target.closest('.act-go')) closeAct(false);
     });
-    document.addEventListener('keydown', (e) => e.key === 'Escape' && actOpen && closeAct());
+    const actKey = (e) => e.key === 'Escape' && actOpen && !e.defaultPrevented && !document.querySelector('.ov, .lightbox') && closeAct();
+    document.addEventListener('keydown', actKey);
+    const prevCleanup = cleanupFloat;
+    cleanupFloat = () => {
+      prevCleanup?.();
+      document.removeEventListener('keydown', actKey);
+      clearTimeout(actTimer);
+    };
     async function dodgeTwist() {
       chat.twistOffer = null;
       setOffer();
@@ -1534,7 +1568,7 @@ export async function chatView(id, focusId = null) {
         markTwist(chat);
         const [t] = await drawTwists({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn, opts: optsOf(chat), n: 1 });
         if (!t || destroyed) return;
-        chat.twistOffer = t;
+        chat.twistOffer = { ...t, at: Date.now() };
         await saveChat(chat, false);
         setOffer();
       } catch (e) {

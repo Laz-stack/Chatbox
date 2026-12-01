@@ -637,6 +637,7 @@ export async function branchChat(chat, i) {
   if (chat.diary) c.diary = structuredClone(chat.diary.filter((e) => ids.has(e.msgId)));
   if (chat.chron) c.chron = { ...chat.chron, upto: Math.min(chat.chron.upto || 0, i + 1) };
   if (chat.twist) c.twist = structuredClone(chat.twist);
+  c.actSeenAt = Date.now();
   c.twistAt = c.messages.filter((m) => m.role === 'assistant' && !m.dir && !m.error).length;
   c.branchOf = { chat: chat.id, at: chat.messages[i].id };
   await saveChat(c);
