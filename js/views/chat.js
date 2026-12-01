@@ -2822,20 +2822,40 @@ export async function chatView(id, focusId = null) {
       const heroPic = ix ? groupAvatar(ix, 220) : ch.avatarImage ? `<img src="${esc(ch.avatarImage)}" alt="">` : avatarTile(ch, 160, { radius: 40 });
       let html = (opts.hero ? `<div class="cm-hero"${ch.avatarImage && !ix ? ` style="--cm-bg:url('${esc(ch.avatarImage)}')"` : ''}><div class="cm-hp" aria-hidden="true">${heroPic}</div><div class="cm-hn"><b>${esc(ix ? ix.title : ch.name)}</b><small>${esc(opts.heroSub || '')}</small></div></div>` : '') + (opts.title ? `<h2 class="cm-title">${esc(opts.title)}</h2>` : '<h2 class="vh">Chat options</h2>') + (quick.length ? `<div class="cm-quick">${quick.map((x) => `<button type="button" class="cm-q press" data-k="${items.indexOf(x)}">${icon(x.icon, 22)}<b>${esc(x.label)}</b></button>`).join('')}</div>` : '');
       let open = false;
+      let acc = false;
+      let firstBar = true;
+      const rowHTML = (x, k) => {
+        const isToggle = typeof x.toggle === 'boolean';
+        return `<button type="button" class="cm-row press${x.danger ? ' danger' : ''}${x.back ? ' cm-back' : ''}" data-k="${k}"${isToggle ? ` role="switch" aria-checked="${x.toggle}"` : ''}><span class="cm-ic">${icon(x.icon, 17)}</span><span class="cm-tx"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${isToggle ? `<span class="switch" aria-hidden="true"><span class="knob"></span></span>` : x.danger || x.back ? '' : `<span class="cm-ch">${icon('chev', 15)}</span>`}</button>`;
+      };
+      // Count the rows each bar holds.
+      const counts = {};
+      let cur = null;
+      for (const x of items) {
+        if (typeof x === 'string') cur = x;
+        else if (x && !x.quick && cur) counts[cur] = (counts[cur] || 0) + 1;
+      }
+      const close = () => {
+        if (open) html += acc ? '</div></details>' : '</div>';
+        open = false;
+      };
       for (const [k, x] of items.entries()) {
         if (!x || x.quick) continue;
         if (typeof x === 'string') {
-          if (open) html += '</div>';
-          const hid = 'cmh' + k;
-          html += x === '#' ? `<div class="cm-grp" role="group" aria-label="Chat reset" style="margin-top:18px">` : `<h3 class="cm-h" id="${hid}">${esc(x.slice(1))}</h3><div class="cm-grp" role="group" aria-labelledby="${hid}">`;
+          close();
+          if (x === '#') html += `<div class="cm-grp" role="group" aria-label="Chat reset" style="margin-top:18px">`;
+          else {
+            html += `<details class="cm-acc"><summary class="cm-sum"><b>${esc(x.slice(1))}</b><em>${counts[x] || ''}</em><span class="cm-chv" aria-hidden="true">${icon('chev', 16)}</span></summary><div class="cm-grp" role="group" aria-label="${esc(x.slice(1))}">`;
+            firstBar = false;
+          }
           open = true;
+          acc = x !== '#';
         } else {
-          if (!open) (html += '<div class="cm-grp">'), (open = true);
-          const isToggle = typeof x.toggle === 'boolean';
-          html += `<button type="button" class="cm-row press${x.danger ? ' danger' : ''}${x.back ? ' cm-back' : ''}" data-k="${k}"${isToggle ? ` role="switch" aria-checked="${x.toggle}"` : ''}><span class="cm-ic">${icon(x.icon, 17)}</span><span class="cm-tx"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${isToggle ? `<span class="switch" aria-hidden="true"><span class="knob"></span></span>` : x.danger || x.back ? '' : `<span class="cm-ch">${icon('chev', 15)}</span>`}</button>`;
+          if (!open) (html += '<div class="cm-grp">'), (open = true), (acc = false);
+          html += rowHTML(x, k);
         }
       }
-      if (open) html += '</div>';
+      close();
       return html;
     }
     // Rows with `nav` swap the list inside the same sheet; rows with `on` close it and act.
@@ -2958,41 +2978,16 @@ export async function chatView(id, focusId = null) {
       ];
     // The simple menu: a picture on top, three big buttons, and a few rows. Related things live in one row that
     // opens a short list (a "hub") with a Back row; everything is still reachable, one tap deeper.
-    const mainOpts = () => ({ hero: true, heroSub: connText(conn0) });
+    const mainOpts = () => ({ hero: true, accordion: true, heroSub: connText(conn0) });
     function mainItems() {
       const rows = menuRows();
-      const R = (re) => rows.find((x) => x && typeof x === 'object' && re.test(x.label));
-      const keep = (x) => (x ? { ...x, quick: false } : null);
-      const back = { icon: 'back', label: 'Back', back: true, nav: () => [mainItems(), mainOpts()] };
-      const hub = (icon, label, sub, parts) => ({ icon, label, sub, nav: () => [[back, ...parts.filter(Boolean)], { title: label }] });
-      const marks = (chat.marks || []).length;
-      const bm = keep(R(/^Bookmarks/));
-      const sign = R(/^Station sign$/);
-      const hide = R(/^(Hide|Show) this chat/);
-      const del = R(/^Delete this chat$/);
-      const reset = R(/^Start a new chat$/);
-      const newChat = R(/^New chat$/);
-      const chatsWith = R(/^Chats with /);
-      const here = hereOf(chat);
-      const items = [
-        marks ? { quick: true, icon: 'search', label: 'Find', nav: () => [[back, { icon: 'search', label: 'Search this chat', on: openFind }, bm], { title: 'Find' }] } : { quick: true, icon: 'search', label: 'Find', on: openFind },
-        R(/^Sound$/),
-        R(/^Text$/),
-        R(/^Edit (character|carriage|interchange)$/),
-        ...(ix ? [R(/^Switch to /), sign] : [hub('image', 'Station picture', chat.winOff ? 'Hidden · picture and sign' : 'Picture and sign', [R(/^Window$/), sign])]),
-        R(/^You/),
-        ...(ix ? [] : [hub('file', 'Chats', 'New chat and your other chats', [newChat, chatsWith])]),
-        hub('route', 'Story so far', 'Map, chapters, recap', [R(/^Route map$/), R(/^Chapters$/), R(/^Recap so far$/)]),
-        hub('heart', 'People', 'Bonds and diary', [R(/^Bonds$/), R(/^Diary$/)]),
-        hub('mappin', 'World', [here?.name, clockOn(chat) ? longText(chat.clock) : ''].filter(Boolean).join(' · ') || 'Map, quests, time', [R(/^World map/), R(/^(Quests and items|Adventure mode)$/), R(/^Story time/)]),
-        R(/^Memory and notes$/),
-        R(/^Scenes/),
-        R(/^Reply style$/),
-        R(/^Voice mode/),
-        hub('download', 'More', ttsSupported ? 'Voice, prompt, export' : 'Prompt and export', [R(/^(Voices|.*’s voice)$/), R(/^Final prompt$/), R(/^Export as story$/), R(/^Export card/)]),
-        hub('eyeoff', ix ? 'Hide, clear or delete…' : 'Hide or delete…', ix ? 'Hide it, clear it or delete it' : 'Hide it or delete it', [hide, del, reset]),
-      ].filter((x) => x !== null && x !== undefined);
-      return items;
+      const bm = rows.find((x) => x && typeof x === 'object' && /^Bookmarks/.test(x.label));
+      if (bm) {
+        bm.quick = false;
+        rows.splice(rows.indexOf(bm), 1);
+        rows.splice(rows.indexOf('#This chat') + 1, 0, bm);
+      }
+      return rows.filter((x) => x !== null && x !== undefined);
     }
     const mainMenu = () => chatMenu(mainItems(), mainOpts());
     root.querySelector('#moreBtn').addEventListener('click', mainMenu);

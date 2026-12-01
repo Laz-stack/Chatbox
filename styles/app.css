@@ -2892,3 +2892,15 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .cm-hero .cm-hp { z-index: 1; }
 .cm-hero::after { z-index: 2; }
 .cm-hn { z-index: 3; }
+
+/* menu: categories are expandable bars */
+.cm-acc { margin-top: 8px; }
+.cm-sum { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 18px 0 22px; border-radius: 28px; background: var(--cream); color: var(--bg); cursor: pointer; }
+.cm-sum::-webkit-details-marker { display: none; }
+.cm-sum b { font: 800 16px/1 var(--font); }
+.cm-sum em { font: 700 13px/1 var(--font); font-style: normal; color: rgba(10, 10, 10, .6); }
+.cm-chv { margin-left: auto; display: grid; place-items: center; transition: transform .2s var(--out); transform: rotate(90deg); }
+.cm-acc[open] .cm-chv { transform: rotate(-90deg); }
+.cm-acc[open] > .cm-sum { margin-bottom: 8px; }
+.cm-sum:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .cm-chv { transition: none; } }
