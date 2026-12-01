@@ -2873,3 +2873,12 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .cm-row + .cm-row::before { display: none; }
 .cm-row .cm-tx small { color: var(--muted); }
 .cm-row[aria-checked='true'] .switch::before { background: var(--cream); }
+
+/* menu review fixes */
+.cm-hero { margin: -16px -20px 0; border-radius: 32px 32px 0 0; }
+.cm-hero::after { background: linear-gradient(transparent 15%, rgba(0, 0, 0, .75) 70%, var(--black)); }
+.cm-hp { display: flex; justify-content: center; padding-top: 28px; }
+.cm-hp > :not(img) { position: static; transform: none; }
+.cm-hp img { object-position: 50% 20%; }
+.cm-hn b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+.cm-back .cm-ic { background: transparent; }

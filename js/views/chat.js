@@ -668,7 +668,7 @@ export async function chatView(id, focusId = null) {
       const guess = plain(named(textOf(m), speakerOf(m), 'you', me())).replace(/["“”*`]/g, '').split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
       openSheet({
         label: 'Bookmark',
-        html: `<h2 class="sheet-title">Bookmark this moment</h2><form id="bmF"><input class="mk-in" id="bmIn" maxlength="60" value="${esc(guess)}" aria-label="Bookmark name" autocomplete="off"><p class="fhint">A save point: jump back to it from ⋯ › Bookmarks${ix ? '' : ', or start a new chat from there'}.</p><div class="sheet-actions"><button type="submit" class="btn-primary press"><span>Bookmark</span></button></div></form>`,
+        html: `<h2 class="sheet-title">Bookmark this moment</h2><form id="bmF"><input class="mk-in" id="bmIn" maxlength="60" value="${esc(guess)}" aria-label="Bookmark name" autocomplete="off"><p class="fhint">A save point: jump back to it from ⋯ › Find › Bookmarks${ix ? '' : ', or start a new chat from there'}.</p><div class="sheet-actions"><button type="submit" class="btn-primary press"><span>Bookmark</span></button></div></form>`,
         onMount(s, close) {
           const inp = s.querySelector('#bmIn');
           setTimeout(() => (inp.focus(), inp.select()), 80);
@@ -2817,7 +2817,7 @@ export async function chatView(id, focusId = null) {
     }
 
     // ---------- header menu ----------
-    function chatMenu(items, opts = {}) {
+    function cmBuild(items, opts) {
       const quick = items.filter((x) => x && x.quick);
       const heroPic = ix ? groupAvatar(ix, 220) : ch.avatarImage ? `<img src="${esc(ch.avatarImage)}" alt="">` : avatarTile(ch, 160, { radius: 40 });
       let html = (opts.hero ? `<div class="cm-hero"><div class="cm-hp" aria-hidden="true">${heroPic}</div><div class="cm-hn"><b>${esc(ix ? ix.title : ch.name)}</b><small>${esc(opts.heroSub || '')}</small></div></div>` : '') + (opts.title ? `<h2 class="cm-title">${esc(opts.title)}</h2>` : '<h2 class="vh">Chat options</h2>') + (quick.length ? `<div class="cm-quick">${quick.map((x) => `<button type="button" class="cm-q press" data-k="${items.indexOf(x)}">${icon(x.icon, 22)}<b>${esc(x.label)}</b></button>`).join('')}</div>` : '');
@@ -2830,22 +2830,44 @@ export async function chatView(id, focusId = null) {
           html += x === '#' ? `<div class="cm-grp" role="group" aria-label="Chat reset" style="margin-top:18px">` : `<h3 class="cm-h" id="${hid}">${esc(x.slice(1))}</h3><div class="cm-grp" role="group" aria-labelledby="${hid}">`;
           open = true;
         } else {
+          if (!open) (html += '<div class="cm-grp">'), (open = true);
           const isToggle = typeof x.toggle === 'boolean';
-          html += `<button type="button" class="cm-row press${x.danger ? ' danger' : ''}" data-k="${k}"${isToggle ? ` role="switch" aria-checked="${x.toggle}"` : ''}><span class="cm-ic">${icon(x.icon, 17)}</span><span class="cm-tx"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${isToggle ? `<span class="switch" aria-hidden="true"><span class="knob"></span></span>` : x.danger ? '' : `<span class="cm-ch">${icon('chev', 15)}</span>`}</button>`;
+          html += `<button type="button" class="cm-row press${x.danger ? ' danger' : ''}${x.back ? ' cm-back' : ''}" data-k="${k}"${isToggle ? ` role="switch" aria-checked="${x.toggle}"` : ''}><span class="cm-ic">${icon(x.icon, 17)}</span><span class="cm-tx"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${isToggle ? `<span class="switch" aria-hidden="true"><span class="knob"></span></span>` : x.danger || x.back ? '' : `<span class="cm-ch">${icon('chev', 15)}</span>`}</button>`;
         }
       }
       if (open) html += '</div>';
+      return html;
+    }
+    // Rows with `nav` swap the list inside the same sheet; rows with `on` close it and act.
+    function chatMenu(items, opts = {}) {
+      let cur = items;
       openSheet({
         label: opts.title || 'Chat options',
-        html: `<div class="cm${opts.hero ? ' cm-has-hero' : ''}">${html}</div>`,
+        html: `<div class="cm${opts.hero ? ' cm-has-hero' : ''}">${cmBuild(items, opts)}</div>`,
         onMount(s, close) {
+          const focusFirst = () => (s.querySelector('.cm-q') || s.querySelector('.cm-row:not(.cm-back)') || s.querySelector('.cm-row'))?.focus({ preventScroll: true });
+          let done = false;
           s.addEventListener('click', (e) => {
             const b = e.target.closest('[data-k]');
-            if (!b) return;
+            if (!b || done) return;
+            const x = cur[+b.dataset.k];
+            if (x.nav) {
+              const [its, op] = x.nav();
+              cur = its;
+              const box = s.querySelector('.cm');
+              box.className = 'cm' + (op.hero ? ' cm-has-hero' : '');
+              box.innerHTML = cmBuild(its, op);
+              s.scrollTop = 0;
+              box.parentElement.scrollTop = 0;
+              s.setAttribute('aria-label', op.title || 'Chat options');
+              focusFirst();
+              return;
+            }
+            done = true;
             close();
-            setTimeout(() => items[+b.dataset.k].on(), 60);
+            setTimeout(() => x.on(), 60);
           });
-          setTimeout(() => (s.querySelector('.cm-q') || s.querySelector('.cm-row'))?.focus({ preventScroll: true }), 80);
+          setTimeout(focusFirst, 80);
         },
       });
     }
@@ -2868,7 +2890,7 @@ export async function chatView(id, focusId = null) {
           chat.winOff = !chat.winOff;
           root.querySelector('#win').hidden = chat.winOff;
           await saveChat(chat);
-          toast(chat.winOff ? 'Station sign hidden. ⋯ › Show the station sign brings it back.' : 'Station sign shown');
+          toast(chat.winOff ? 'Station sign hidden. ⋯ › Station picture › Station sign brings it back.' : 'Station sign shown');
         } },
         { icon: 'user', label: me().name?.trim() ? `You: ${me().name.trim()}` : 'You', on: personaSheet },
         ...(ix ? [] : [{ icon: 'plus', label: 'New chat', on: newChatHere }, { icon: 'file', label: `Chats with ${ch.name}`, on: chatsSheet }]),
@@ -2936,12 +2958,13 @@ export async function chatView(id, focusId = null) {
       ];
     // The simple menu: a picture on top, three big buttons, and a few rows. Related things live in one row that
     // opens a short list (a "hub") with a Back row; everything is still reachable, one tap deeper.
-    function mainMenu() {
+    const mainOpts = () => ({ hero: true, heroSub: connText(conn0) });
+    function mainItems() {
       const rows = menuRows();
       const R = (re) => rows.find((x) => x && typeof x === 'object' && re.test(x.label));
       const keep = (x) => (x ? { ...x, quick: false } : null);
-      const back = { icon: 'back', label: 'Back', on: mainMenu };
-      const hub = (icon, label, sub, parts) => ({ icon, label, sub, on: () => chatMenu([back, ...parts.filter(Boolean)], { title: label }) });
+      const back = { icon: 'back', label: 'Back', back: true, nav: () => [mainItems(), mainOpts()] };
+      const hub = (icon, label, sub, parts) => ({ icon, label, sub, nav: () => [[back, ...parts.filter(Boolean)], { title: label }] });
       const marks = (chat.marks || []).length;
       const bm = keep(R(/^Bookmarks/));
       const sign = R(/^Station sign$/);
@@ -2952,7 +2975,7 @@ export async function chatView(id, focusId = null) {
       const chatsWith = R(/^Chats with /);
       const here = hereOf(chat);
       const items = [
-        { quick: true, icon: 'search', label: marks ? `Find · ${marks}` : 'Find', on: () => chatMenu([back, { icon: 'search', label: 'Search this chat', on: openFind }, bm], { title: 'Find' }) },
+        marks ? { quick: true, icon: 'search', label: 'Find', nav: () => [[back, { icon: 'search', label: 'Search this chat', on: openFind }, bm], { title: 'Find' }] } : { quick: true, icon: 'search', label: 'Find', on: openFind },
         R(/^Sound$/),
         R(/^Text$/),
         '#This chat',
@@ -2960,7 +2983,7 @@ export async function chatView(id, focusId = null) {
         ...(ix ? [R(/^Switch to /), sign] : [hub('image', 'Station picture', chat.winOff ? 'Hidden · picture and sign' : 'Picture and sign', [R(/^Window$/), sign])]),
         R(/^You/),
         ...(ix ? [] : [hub('file', 'Chats', 'New chat and your other chats', [newChat, chatsWith])]),
-        hub('eyeoff', 'Hide or delete…', 'Hide it or delete it', [hide, del, reset]),
+        hub('eyeoff', ix ? 'Hide, clear or delete…' : 'Hide or delete…', ix ? 'Hide it, clear it or delete it' : 'Hide it or delete it', [hide, del, reset]),
         '#Story',
         hub('route', 'Story so far', 'Map, chapters, recap', [R(/^Route map$/), R(/^Chapters$/), R(/^Recap so far$/)]),
         hub('heart', 'People', 'Bonds and diary', [R(/^Bonds$/), R(/^Diary$/)]),
@@ -2971,10 +2994,12 @@ export async function chatView(id, focusId = null) {
         '#Replies',
         R(/^Reply style$/),
         R(/^Voice mode/),
-        hub('download', 'More', 'Voice, prompt, export', [R(/^(Voices|.*’s voice)$/), R(/^Final prompt$/), R(/^Export as story$/), R(/^Export card/)]),
+        '#More',
+        hub('download', 'More', ttsSupported ? 'Voice, prompt, export' : 'Prompt and export', [R(/^(Voices|.*’s voice)$/), R(/^Final prompt$/), R(/^Export as story$/), R(/^Export card/)]),
       ].filter((x) => x !== null && x !== undefined);
-      chatMenu(items, { hero: true, heroSub: connText(conn0) });
+      return items;
     }
+    const mainMenu = () => chatMenu(mainItems(), mainOpts());
     root.querySelector('#moreBtn').addEventListener('click', mainMenu);
 
     // ---------- branch: a new chat that starts as a copy of this one up to message i ----------
