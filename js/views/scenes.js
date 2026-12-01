@@ -4,7 +4,7 @@
 import { S, saveChat, character, interchange } from '../store.js';
 import { scenesOf, removeScene, picSrc, altOf, gcPictures, STYLES } from '../pictures.js';
 import { esc, slug, download } from '../util.js';
-import { openSheet, topbar, icon, toast, emptySign } from '../ui.js';
+import { openSheet, topbar, title2, icon, toast, emptySign } from '../ui.js';
 
 const ownerName = (chat) => (chat.id.startsWith('ix-') ? interchange(chat.id)?.title : character(chat.characterId)?.name) || 'Chat';
 const when = (t) => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
@@ -125,7 +125,7 @@ export function scenesView() {
       .map(({ c, list }) => `<section class="scn-sec"><a class="scn-h press" href="#/chat/${encodeURIComponent(c.id)}"><b>${esc(ownerName(c))}</b><span>${list.length}</span>${icon('chev', 16)}</a>${thumbs(c, list)}</section>`)
       .join('')}`;
   };
-  const html = `<div class="screen no-tab scn-screen">${topbar({ back: '#/settings', title: 'Scenes' })}<div id="scnAll">${body()}</div></div>`;
+  const html = `<div class="screen no-tab scn-screen">${topbar({ back: '#/settings' })}${title2('Scenes')}<div id="scnAll">${body()}</div></div>`;
   return {
     html,
     depth: 1,
