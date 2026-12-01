@@ -183,6 +183,10 @@ export async function chatView(id, focusId = null) {
       ${ibtn('more', 'Chat options', { id: 'moreBtn' })}
     </header>
     <div class="win${winPics().length ? ' has-pic' : ''}${chat.winFold ? ' fold' : ''}" id="win"${chat.winOff ? ' hidden' : ''} data-k="${esc(winKey())}"><div class="win-pic" id="winPic"${ix ? '' : ` data-av="win:${esc(ch.id)}"`}>${winPicHTML()}</div><button type="button" class="sign press" id="signBtn" aria-controls="winPic" aria-label="Where you are">${signHTML()}</button></div>
+    <button type="button" class="act-tab" id="actTab" aria-expanded="false" aria-controls="actDrawer" hidden><b id="actN"></b><span aria-hidden="true"></span></button>
+    <div class="act-dim" id="actDim" hidden></div>
+    <aside class="act-drawer" id="actDrawer" role="dialog" aria-modal="true" aria-label="Activity" hidden></aside>
+    <div class="act-card" id="actCard" role="group" aria-label="Details" hidden></div>
     <p class="vh" id="msgHint">Enter opens message actions.</p>
     <div class="log${story ? ' story' : ''}" id="log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Chat with ${esc(ch.name)}"></div>
     <div class="mk-dock"><button type="button" class="mk-back press" id="mkBack" hidden></button></div>
@@ -241,6 +245,7 @@ export async function chatView(id, focusId = null) {
     ['.chat-head', '#win', '#chips', '#composer', '#tipBar', '#nextbar', '#twOffer'].forEach((q) => { const e = chatEl.querySelector(q); e && floatRO.observe(e); });
     new MutationObserver(() => { chatEl.querySelectorAll('#tipBar, #nextbar').forEach((e) => floatRO.observe(e)); floatLayout(); }).observe(chatEl, { childList: true });
     requestAnimationFrame(floatLayout);
+    requestAnimationFrame(() => setActivity());
     window.addEventListener('resize', floatLayout);
     cleanupFloat = () => { floatRO.disconnect(); window.removeEventListener('resize', floatLayout); };
 
@@ -251,6 +256,7 @@ export async function chatView(id, focusId = null) {
       chat.twistOffer = null;
       setOffer();
       await saveChat(chat, false);
+      setActivity();
     });
     // ---------- rendering ----------
     const lastAiIndex = () => {
@@ -419,6 +425,7 @@ export async function chatView(id, focusId = null) {
       })()}${star}</div>${picsHTML(m)}${chronHTML(m)}${toolsHTML(m, i)}</div></div>${movesHTML(m, i)}`;
     }
     function renderAll() {
+      queueMicrotask(() => setActivity());
       const cut = chat.summary?.upto || 0;
       let h = '';
       chat.messages.forEach((m, i) => {
@@ -1225,6 +1232,7 @@ export async function chatView(id, focusId = null) {
       try {
         const res = await chronicle({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn, settings: S.settings });
         if (res.changes.length || res.stations.length || res.time || res.ties || res.adv || res.place || res.chapter || res.facts) target.chron = { bonds: res.changes, stations: res.stations.map((s) => s.title), ...(res.chapter ? { chapter: res.chapter } : {}), ...(res.facts ? { facts: res.facts } : {}), ...(res.time ? { time: res.time } : {}), ...(res.ties ? { ties: res.ties } : {}), ...(res.adv ? { adv: res.adv } : {}), ...(res.place ? { place: res.place } : {}) };
+        if (target.chron) target.chron.at = Date.now();
         if (res.place) setScene();
         if (res.stations.length && chat.picAuto && picConn() && (!isNm() || nmPrefs().token.trim()) && !destroyed) runPaint(target, chat.picStyle || picPrefs().style, { auto: true });
         await saveChat(chat, false);
@@ -1233,6 +1241,7 @@ export async function chatView(id, focusId = null) {
           rerenderMsg(i);
           log.querySelectorAll(`.msg[data-i="${i}"] .chr-seg`).forEach((x) => x.closest('.chr-row').classList.add('fresh'));
         }
+        setActivity(true);
         if (!destroyed && res.chapter) placeChapters(res.chapter.id);
         if (!destroyed) res.chapter ? signal('chapter') : res.stations.length ? signal('station') : null;
         if (!destroyed && (res.time || res.place)) soundNow();
@@ -1246,7 +1255,7 @@ export async function chatView(id, focusId = null) {
     // The slim rows under a reply: what changed in Bonds, and new stations on the Route map.
     function chronHTML(m) {
       const c = m.chron;
-      if (!c) return '';
+      if (!c || drawerOn()) return '';
       const cast = ix ? ix.people : castOf(ch);
       const rows = (c.bonds || []).map((x) => {
         const p = cast.find((q) => q.id === x.who);
@@ -1334,6 +1343,193 @@ export async function chatView(id, focusId = null) {
       await save();
       generate('reply');
     }
+    // ---------- Activity drawer: what the helper changed, and twists, in a drawer on the right edge ----------
+    const drawerOn = () => S.settings.activity !== 'off';
+    const actSeenOffer = () => chat.twistOffer && chat.actSeenOffer !== (chat.twistOffer.at || chat.twistOffer.title);
+    let lastActN = 0;
+    let actTimer = null;
+    function actItems() {
+      const cast = ix ? ix.people : castOf(ch);
+      chat.actSeenAt ??= Date.now(); // chats from before the drawer start at nothing new
+      const start = Math.max(0, chat.messages.length - 30);
+      const out = { people: new Map(), place: [], adv: [], memory: [], chapter: [], stations: [] };
+      chat.messages.forEach((m, i) => {
+        const c = m.chron;
+        if (i < start || !c) return;
+        const fresh = (c.at || 0) > chat.actSeenAt;
+        for (const x of c.bonds || []) {
+          const p = cast.find((q) => q.id === x.who);
+          if (!p) continue;
+          const o = out.people.get(p.id) || { p, rows: [], fresh: false };
+          o.rows.push({ text: changeText(x.d), why: x.why || '' });
+          o.fresh ||= fresh;
+          out.people.set(p.id, o);
+        }
+        if (c.place) out.place.push({ text: c.place.name, created: !!c.place.created, fresh });
+        if (c.adv?.length) out.adv.push({ text: advRowText(c.adv), fresh });
+        if (c.chapter && chapterById(c.chapter.id)) out.chapter.push({ id: c.chapter.id, text: chapterById(c.chapter.id).title, fresh });
+        for (const f of c.facts || []) out.memory.push({ text: f.text, fresh });
+        for (const st of c.stations || []) out.stations.push({ text: st, fresh });
+      });
+      return out;
+    }
+    const freshCount = (o) => [...o.people.values()].filter((x) => x.fresh).length + [o.place, o.adv, o.memory, o.chapter, o.stations].flat().filter((x) => x.fresh).length + (actSeenOffer() ? 1 : 0);
+    const actHasAny = (o) => o.people.size || o.place.length || o.adv.length || o.memory.length || o.chapter.length || o.stations.length || chat.twistOffer;
+    let actOpen = false;
+    function setActivity(pulse) {
+      const tab = root.querySelector('#actTab');
+      if (!tab) return;
+      if (!drawerOn()) {
+        tab.hidden = true;
+        return;
+      }
+      const o = actItems();
+      const n = freshCount(o);
+      const rose = n > lastActN;
+      lastActN = n;
+      tab.hidden = !actHasAny(o);
+      if (actOpen) refreshDrawer(o);
+      tab.classList.toggle('new', n > 0);
+      root.querySelector('#actN').textContent = n > 99 ? '99+' : n || '';
+      tab.setAttribute('aria-label', n ? `Activity, ${n} new` : 'Activity');
+      if (pulse && rose) {
+        tab.classList.remove('ping');
+        void tab.offsetWidth;
+        tab.classList.add('ping');
+      }
+    }
+    // The biggest part of a change, for a small tile ("Affection ↑4" out of "Trust ↑1, Affection ↑4, Tension ↑9").
+    const shortChange = (t) => String(t).split(/,\s*/).sort((x, y) => (+(y.match(/\d+/) || 0)) - (+(x.match(/\d+/) || 0)))[0] || t;
+    function tileHTML(kind, label, list, iconName) {
+      const n = Array.isArray(list) ? list.length : 1;
+      const fresh = Array.isArray(list) ? list.filter((x) => x.fresh).length : 1;
+      const shown = fresh || n;
+      return `<button type="button" class="act-tile press${fresh ? ' hot' : ''}" data-act="${kind}">${shown > 1 ? `<em>${shown}</em>` : ''}${icon(iconName, 22)}<span>${label}</span></button>`;
+    }
+    function drawerHTML(o) {
+      let h = '';
+      if (chat.twistOffer) h += tileHTML('twist', 'Twist', [{ fresh: !!actSeenOffer() }], 'dice');
+      for (const [id, x] of o.people) h += `<button type="button" class="act-tile act-face press${x.fresh ? ' hot' : ''}" data-act="person" data-id="${esc(id)}" aria-label="${esc(x.p.name)}: ${esc(x.rows[x.rows.length - 1].text)}">${avatarTile(x.p, 88, { radius: 24 })}<i><span>${esc(x.p.name.split(/\s+/)[0])}</span><span>${esc(shortChange(x.rows[x.rows.length - 1].text))}</span></i></button>`;
+      if (o.place.length) h += tileHTML('place', o.place.at(-1).created ? 'New place' : 'Place', [o.place.at(-1)], 'mappin');
+      if (o.adv.length) h += tileHTML('adv', 'Quests', o.adv, 'dice');
+      if (o.memory.length) h += tileHTML('memory', 'Memory', o.memory, 'spark');
+      if (o.chapter.length) h += tileHTML('chapter', 'Chapter', [o.chapter.at(-1)], 'book');
+      if (o.stations.length) h += tileHTML('stations', 'Stations', o.stations, 'route');
+      return h || '<p class="act-none">Nothing yet</p>';
+    }
+    function cardHTML(btn, o) {
+      const k = btn.dataset.act;
+      const id = encodeURIComponent(chat.id);
+      const go = (href, label) => `<a class="act-go press" href="${href}">${label}</a>`;
+      if (k === 'twist') {
+        const t = chat.twistOffer;
+        return t ? `<div class="act-k">TWIST</div><b>${esc(t.title)}</b><p>${esc(t.text)}</p><div class="tw-btns"><button type="button" class="press tw-p" data-tw="go">Let it happen</button><button type="button" class="press" data-tw="dodge">Dodge</button></div>` : '';
+      }
+      if (k === 'person') {
+        const x = o.people.get(btn.dataset.id);
+        if (!x) return '';
+        return `<div class="act-k">BONDS</div><b>${esc(x.p.name)}</b>${x.rows.map((r) => `<div class="act-r"><span>${esc(r.text)}</span>${r.why ? `<small>${esc(r.why)}</small>` : ''}</div>`).join('')}${go(`#/bonds/${id}`, 'Open Bonds')}`;
+      }
+      if (k === 'place') return `<div class="act-k">PLACE</div><b>${esc(o.place.at(-1).text)}</b><p>${o.place.at(-1).created ? 'A new place on the map.' : 'Where the story is now.'}</p>${go(`#/map/${id}`, 'Open the map')}`;
+      if (k === 'adv') return `<div class="act-k">QUESTS AND ITEMS</div>${o.adv.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/adventure/${id}`, 'Open quests')}`;
+      if (k === 'memory') return `<div class="act-k">REMEMBERED</div>${o.memory.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/memory/${id}`, 'Open Memory')}`;
+      if (k === 'chapter') return `<div class="act-k">NEW CHAPTER</div><b>${esc(o.chapter.at(-1).text)}</b><button type="button" class="act-go press" data-chapgo="${esc(o.chapter.at(-1).id)}">Go to the chapter</button>`;
+      if (k === 'stations') return `<div class="act-k">NEW STATIONS</div>${o.stations.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/route/${id}`, 'Open the route map')}`;
+      return '';
+    }
+    const ACT_BEHIND = '.chat-head, #win, #log, #twOffer, #chips, #nextbar, #composer';
+    function closeAct(refocus = true) {
+      if (!actOpen) return;
+      actOpen = false;
+      root.querySelectorAll(ACT_BEHIND).forEach((x) => x.removeAttribute('inert'));
+      const chatEl2 = root.querySelector('#chat');
+      chatEl2.classList.remove('act-open');
+      const dim = root.querySelector('#actDim');
+      const dr = root.querySelector('#actDrawer');
+      const card = root.querySelector('#actCard');
+      card.hidden = true;
+      root.querySelector('#actTab').setAttribute('aria-expanded', 'false');
+      const done = () => {
+        if (actOpen) return;
+        dim.hidden = true;
+        dr.hidden = true;
+      };
+      clearTimeout(actTimer);
+      if (reducedMotion()) done();
+      else actTimer = setTimeout(done, 280);
+      if (refocus) root.querySelector('#actTab').focus({ preventScroll: true });
+    }
+    function refreshDrawer(o) {
+      const dr = root.querySelector('#actDrawer');
+      if (dr && !dr.hidden) dr.innerHTML = drawerHTML(o);
+    }
+    function openAct() {
+      if (actOpen || !drawerOn()) return;
+      clearTimeout(actTimer);
+      document.activeElement?.blur?.();
+      const o = actItems();
+      const dr = root.querySelector('#actDrawer');
+      const dim = root.querySelector('#actDim');
+      dr.innerHTML = drawerHTML(o);
+      dim.hidden = false;
+      dr.hidden = false;
+      void dr.offsetWidth;
+      actOpen = true;
+      root.querySelector('#chat').classList.add('act-open');
+      root.querySelectorAll(ACT_BEHIND).forEach((x) => x.setAttribute('inert', ''));
+      root.querySelector('#actTab').setAttribute('aria-expanded', 'true');
+      // Looked at: the number goes back to nothing (the tiles keep showing what was new until you leave).
+      chat.actSeenAt = Date.now();
+      if (chat.twistOffer) chat.actSeenOffer = chat.twistOffer.at || chat.twistOffer.title;
+      lastActN = 0;
+      saveChat(chat, false);
+      const tab = root.querySelector('#actTab');
+      tab.classList.remove('new', 'ping');
+      root.querySelector('#actN').textContent = '';
+      dr.onclick = (e) => {
+        const b = e.target.closest('[data-act]');
+        if (!b) return;
+        dr.querySelectorAll('.act-tile.sel').forEach((x) => x.classList.remove('sel'));
+        b.classList.add('sel');
+        const card = root.querySelector('#actCard');
+        card.innerHTML = cardHTML(b, o);
+        card.hidden = !card.innerHTML;
+        card.querySelector('a,button')?.focus({ preventScroll: true });
+      };
+      setTimeout(() => dr.querySelector('.act-tile')?.focus({ preventScroll: true }), 120);
+    }
+    root.querySelector('#actTab')?.addEventListener('click', () => (actOpen ? closeAct() : openAct()));
+    root.querySelector('#actDim')?.addEventListener('click', closeAct);
+    root.querySelector('#actCard')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tw]');
+      if (b && chat.twistOffer) {
+        const t = chat.twistOffer;
+        closeAct(false);
+        if (b.dataset.tw === 'go') acceptTwist(t);
+        else dodgeTwist();
+        return;
+      }
+      const cg = e.target.closest('[data-chapgo]');
+      if (cg) {
+        closeAct(false);
+        return goChapter(cg.dataset.chapgo);
+      }
+      if (e.target.closest('.act-go')) closeAct(false);
+    });
+    const actKey = (e) => e.key === 'Escape' && actOpen && !e.defaultPrevented && !document.querySelector('.ov, .lightbox') && closeAct();
+    document.addEventListener('keydown', actKey);
+    const prevCleanup = cleanupFloat;
+    cleanupFloat = () => {
+      prevCleanup?.();
+      document.removeEventListener('keydown', actKey);
+      clearTimeout(actTimer);
+    };
+    async function dodgeTwist() {
+      chat.twistOffer = null;
+      setOffer();
+      await saveChat(chat, false);
+      setActivity();
+    }
     // Twist: a sudden event. The card you pick becomes a note for the characters, shown as a "Station alert".
     function openTwist() {
       if (busy) return;
@@ -1363,6 +1559,7 @@ export async function chatView(id, focusId = null) {
       const box = root.querySelector('#twOffer');
       if (!box) return;
       box.hidden = !chat.twistOffer || busy;
+      setActivity(!!chat.twistOffer);
       box.innerHTML = chat.twistOffer ? twistOfferHTML(chat.twistOffer) : '';
     }
     // On its own: after a reply, when the chat's "Surprises on their own" is due, one alert is offered.
@@ -1371,7 +1568,7 @@ export async function chatView(id, focusId = null) {
         markTwist(chat);
         const [t] = await drawTwists({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn, opts: optsOf(chat), n: 1 });
         if (!t || destroyed) return;
-        chat.twistOffer = t;
+        chat.twistOffer = { ...t, at: Date.now() };
         await saveChat(chat, false);
         setOffer();
       } catch (e) {
@@ -3000,6 +3197,7 @@ export async function chatView(id, focusId = null) {
         { icon: 'receipt', label: 'Final prompt', on: () => (location.hash = `#/final/${encodeURIComponent(chat.id)}`) },
         ...(ttsSupported ? ['#More', ...(sttSupported ? [{ icon: 'mic', label: 'Voice mode (hands-free)', on: () => vmStart() }] : []), { icon: 'speaker', label: ix ? 'Voices' : `${ch.name}’s voice`, on: voicesMenu }] : []),
         ...(ttsSupported ? [] : ['#More']),
+        { toggle: drawerOn(), icon: 'bell', label: 'Activity drawer', sub: drawerOn() ? 'Changes and twists in a side drawer' : 'Shown as lines in the story', on: () => { S.settings.activity = drawerOn() ? 'off' : 'drawer'; saveSettings(); renderAll(); setActivity(); } },
         { icon: 'asterisk', label: 'Reply style', on: () => replyStyleSheet(() => updateTokens()) },
         { icon: 'download', label: 'Export as story', on: exportStory },
         ...(ix ? [] : [{ icon: 'box', label: 'Export card (PNG)', on: async () => download(await exportCardPng(ch), slug(ch.name) + '.card.png') }]),
