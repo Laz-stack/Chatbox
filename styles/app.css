@@ -2909,3 +2909,9 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .cm-sum { background: var(--plate2); color: var(--cream); }
 .cm-sum em { color: var(--muted); }
 .cm-acc[open] > .cm-sum { background: var(--plate2); box-shadow: inset 0 0 0 1.5px rgba(236, 236, 236, .28); }
+/* long labels (e.g. "Chats with <a very long name>") must not widen the sheet */
+.cm, .cm-acc, .cm-grp { min-width: 0; max-width: 100%; }
+.cm-grp { grid-template-columns: minmax(0, 1fr); }
+.cm-row, .cm-sum { min-width: 0; max-width: 100%; }
+.cm-tx b, .cm-tx small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm { overflow-x: hidden; }
