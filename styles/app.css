@@ -2818,6 +2818,18 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .index > .sw > .ix, .index > .ix { background: var(--plate); color: var(--cream); border-radius: 28px; box-shadow: inset 4px 0 0 var(--c, #2EAA67); }
 .index .ix .row-s { color: var(--muted); opacity: 1; }
 .ln-sec { margin-top: 14px; }
+/* Scenes: picture-led, names on the pictures, floating pills for the summary and each chat */
+.scn-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.scn-th { position: relative; display: block; border-radius: 24px; overflow: hidden; }
+.scn-th img { aspect-ratio: 4 / 3; border-radius: 24px; }
+.scn-th:first-child { grid-column: 1 / -1; }
+.scn-th:first-child img { aspect-ratio: 16 / 10; }
+.scn-th::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 55%; background: linear-gradient(transparent, rgba(10, 10, 10, .78)); border-radius: 0 0 24px 24px; pointer-events: none; }
+.scn-th span { position: absolute; left: 14px; right: 14px; bottom: 10px; z-index: 1; color: var(--cream); font: 800 13px/1.25 var(--font); text-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+.scn-sum { display: inline-block; margin: 6px 0 16px; padding: 9px 16px; border-radius: 22px; background: var(--plate); font: 700 13px/1.2 var(--font); color: var(--soft); }
+.scn-h { width: fit-content; max-width: 100%; padding: 6px 14px 6px 18px; border-radius: 24px; background: var(--plate); }
+.scn-h span { background: var(--plate2); color: var(--cream); }
+.scn-sec { margin-bottom: 26px; }
 /* Fares, same vibes: quiet chips, the paper receipts stay; months before and the total sit under them */
 .rc-chips button { background: var(--plate); box-shadow: none; color: var(--soft); }
 .rc-chips [aria-selected='true'] { background: var(--cream); color: var(--bg); }
