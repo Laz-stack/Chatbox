@@ -2820,7 +2820,7 @@ export async function chatView(id, focusId = null) {
     function cmBuild(items, opts) {
       const quick = items.filter((x) => x && x.quick);
       const heroPic = ix ? groupAvatar(ix, 220) : ch.avatarImage ? `<img src="${esc(ch.avatarImage)}" alt="">` : avatarTile(ch, 160, { radius: 40 });
-      let html = (opts.hero ? `<div class="cm-hero"><div class="cm-hp" aria-hidden="true">${heroPic}</div><div class="cm-hn"><b>${esc(ix ? ix.title : ch.name)}</b><small>${esc(opts.heroSub || '')}</small></div></div>` : '') + (opts.title ? `<h2 class="cm-title">${esc(opts.title)}</h2>` : '<h2 class="vh">Chat options</h2>') + (quick.length ? `<div class="cm-quick">${quick.map((x) => `<button type="button" class="cm-q press" data-k="${items.indexOf(x)}">${icon(x.icon, 22)}<b>${esc(x.label)}</b></button>`).join('')}</div>` : '');
+      let html = (opts.hero ? `<div class="cm-hero"${ch.avatarImage && !ix ? ` style="--cm-bg:url('${esc(ch.avatarImage)}')"` : ''}><div class="cm-hp" aria-hidden="true">${heroPic}</div><div class="cm-hn"><b>${esc(ix ? ix.title : ch.name)}</b><small>${esc(opts.heroSub || '')}</small></div></div>` : '') + (opts.title ? `<h2 class="cm-title">${esc(opts.title)}</h2>` : '<h2 class="vh">Chat options</h2>') + (quick.length ? `<div class="cm-quick">${quick.map((x) => `<button type="button" class="cm-q press" data-k="${items.indexOf(x)}">${icon(x.icon, 22)}<b>${esc(x.label)}</b></button>`).join('')}</div>` : '');
       let open = false;
       for (const [k, x] of items.entries()) {
         if (!x || x.quick) continue;
@@ -2978,24 +2978,19 @@ export async function chatView(id, focusId = null) {
         marks ? { quick: true, icon: 'search', label: 'Find', nav: () => [[back, { icon: 'search', label: 'Search this chat', on: openFind }, bm], { title: 'Find' }] } : { quick: true, icon: 'search', label: 'Find', on: openFind },
         R(/^Sound$/),
         R(/^Text$/),
-        '#This chat',
         R(/^Edit (character|carriage|interchange)$/),
         ...(ix ? [R(/^Switch to /), sign] : [hub('image', 'Station picture', chat.winOff ? 'Hidden · picture and sign' : 'Picture and sign', [R(/^Window$/), sign])]),
         R(/^You/),
         ...(ix ? [] : [hub('file', 'Chats', 'New chat and your other chats', [newChat, chatsWith])]),
-        hub('eyeoff', ix ? 'Hide, clear or delete…' : 'Hide or delete…', ix ? 'Hide it, clear it or delete it' : 'Hide it or delete it', [hide, del, reset]),
-        '#Story',
         hub('route', 'Story so far', 'Map, chapters, recap', [R(/^Route map$/), R(/^Chapters$/), R(/^Recap so far$/)]),
         hub('heart', 'People', 'Bonds and diary', [R(/^Bonds$/), R(/^Diary$/)]),
         hub('mappin', 'World', [here?.name, clockOn(chat) ? longText(chat.clock) : ''].filter(Boolean).join(' · ') || 'Map, quests, time', [R(/^World map/), R(/^(Quests and items|Adventure mode)$/), R(/^Story time/)]),
-        '#Memory',
         R(/^Memory and notes$/),
         R(/^Scenes/),
-        '#Replies',
         R(/^Reply style$/),
         R(/^Voice mode/),
-        '#More',
         hub('download', 'More', ttsSupported ? 'Voice, prompt, export' : 'Prompt and export', [R(/^(Voices|.*’s voice)$/), R(/^Final prompt$/), R(/^Export as story$/), R(/^Export card/)]),
+        hub('eyeoff', ix ? 'Hide, clear or delete…' : 'Hide or delete…', ix ? 'Hide it, clear it or delete it' : 'Hide it or delete it', [hide, del, reset]),
       ].filter((x) => x !== null && x !== undefined);
       return items;
     }
