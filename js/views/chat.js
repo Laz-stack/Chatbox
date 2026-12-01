@@ -1387,7 +1387,7 @@ export async function chatView(id, focusId = null) {
       const n = freshCount(o);
       const rose = n > lastActN;
       lastActN = n;
-      tab.hidden = !actHasAny(o);
+      tab.hidden = false;
       if (actOpen) refreshDrawer(o);
       tab.classList.toggle('new', n > 0);
       root.querySelector('#actN').textContent = n > 99 ? '99+' : n || '';
@@ -1408,8 +1408,8 @@ export async function chatView(id, focusId = null) {
     }
     function drawerHTML(o) {
       let h = '';
-      if (chat.twistOffer) h += tileHTML('twist', 'Twist', [{ fresh: !!actSeenOffer() }], 'dice');
-      for (const [id, x] of o.people) h += `<button type="button" class="act-tile act-face press${x.fresh ? ' hot' : ''}" data-act="person" data-id="${esc(id)}" aria-label="${esc(x.p.name)}: ${esc(x.rows[x.rows.length - 1].text)}">${avatarTile(x.p, 88, { radius: 24 })}<i><span>${esc(x.p.name.split(/\s+/)[0])}</span><span>${esc(shortChange(x.rows[x.rows.length - 1].text))}</span></i></button>`;
+      h += tileHTML('twist', 'Twist', [{ fresh: !!actSeenOffer() }], 'dice');
+      if (o.people.size) h += tileHTML('bonds', 'Bonds', [...o.people.values()], 'heart');
       if (o.place.length) h += tileHTML('place', o.place.at(-1).created ? 'New place' : 'Place', [o.place.at(-1)], 'mappin');
       if (o.adv.length) h += tileHTML('adv', 'Quests', o.adv, 'dice');
       if (o.memory.length) h += tileHTML('memory', 'Memory', o.memory, 'spark');
@@ -1423,12 +1423,11 @@ export async function chatView(id, focusId = null) {
       const go = (href, label) => `<a class="act-go press" href="${href}">${label}</a>`;
       if (k === 'twist') {
         const t = chat.twistOffer;
+        if (!t) return `<div class="act-k">TWIST</div><b>Nothing waiting</b><p>Pick a sudden event for the scene, or switch on surprises in the Twist settings.</p><button type="button" class="act-go press" data-twopen>Pick a twist</button>`;
         return t ? `<div class="act-k">TWIST</div><b>${esc(t.title)}</b><p>${esc(t.text)}</p><div class="tw-btns"><button type="button" class="press tw-p" data-tw="go">Let it happen</button><button type="button" class="press" data-tw="dodge">Dodge</button></div>` : '';
       }
-      if (k === 'person') {
-        const x = o.people.get(btn.dataset.id);
-        if (!x) return '';
-        return `<div class="act-k">BONDS</div><b>${esc(x.p.name)}</b>${x.rows.map((r) => `<div class="act-r"><span>${esc(r.text)}</span>${r.why ? `<small>${esc(r.why)}</small>` : ''}</div>`).join('')}${go(`#/bonds/${id}`, 'Open Bonds')}`;
+      if (k === 'bonds') {
+        return `<div class="act-k">BONDS</div>${[...o.people.values()].map((x) => `<div class="act-r"><span><b class="act-n">${esc(x.p.name)}</b> ${esc(x.rows.map((r) => r.text).join(', '))}</span>${x.rows.at(-1).why ? `<small>${esc(x.rows.at(-1).why)}</small>` : ''}</div>`).join('')}${go(`#/bonds/${id}`, 'Open Bonds')}`;
       }
       if (k === 'place') return `<div class="act-k">PLACE</div><b>${esc(o.place.at(-1).text)}</b><p>${o.place.at(-1).created ? 'A new place on the map.' : 'Where the story is now.'}</p>${go(`#/map/${id}`, 'Open the map')}`;
       if (k === 'adv') return `<div class="act-k">QUESTS AND ITEMS</div>${o.adv.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/adventure/${id}`, 'Open quests')}`;
@@ -1507,6 +1506,11 @@ export async function chatView(id, focusId = null) {
         closeAct(false);
         if (b.dataset.tw === 'go') acceptTwist(t);
         else dodgeTwist();
+        return;
+      }
+      if (e.target.closest('[data-twopen]')) {
+        closeAct(false);
+        setTimeout(openTwist, 80);
         return;
       }
       const cg = e.target.closest('[data-chapgo]');

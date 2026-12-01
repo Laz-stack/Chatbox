@@ -3036,3 +3036,4 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .chat:has(.act-tab:not([hidden])) .log { padding-right: 32px; }
 @media (prefers-reduced-transparency: reduce) { .chat > .act-dim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(0, 0, 0, .74); } }
 @supports not (backdrop-filter: blur(1px)) { .chat > .act-dim { background: rgba(0, 0, 0, .74); } }
+.act-r .act-n { display: inline; margin: 0; font: 800 13px/1.35 var(--font); }
