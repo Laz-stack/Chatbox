@@ -3058,3 +3058,23 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
   .act-tile { background: var(--plate2); }
   .act-tile.hot { background: var(--cream); }
 }
+
+/* Activity drawer: slimmer bar, bigger pop-up */
+.chat > .act-drawer { width: 84px; padding: 10px 8px; gap: 8px; }
+.chat.act-open > .act-tab { transform: translateX(-84px); }
+.act-tile { width: 68px; height: 68px; border-radius: 22px; gap: 4px; font-size: 10px; }
+.act-tile svg { width: 20px; height: 20px; }
+.act-tile em { top: 3px; right: 5px; font-size: 10px; padding: 0 6px; }
+.act-tile span { max-width: 62px; }
+.chat > .act-card { left: 12px; right: 124px; top: 22%; max-height: 66%; padding: 18px; }
+.act-card b { font-size: 22px; }
+.act-card p, .act-r { font-size: 14px; }
+.act-bp { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--bg) 14%, transparent); }
+.act-bp:first-of-type { border-top: 0; padding-top: 4px; }
+.act-bn b { font: 800 16px/1.2 var(--font); margin: 0 0 6px; display: block; }
+.act-bar { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: 8px; margin: 3px 0; font: 700 12px/1.2 var(--font); }
+.act-bar i { display: block; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--bg) 14%, transparent); overflow: hidden; }
+.act-bar u { display: block; height: 100%; border-radius: 4px; background: var(--bg); }
+.act-bar em { font-style: normal; font-variant-numeric: tabular-nums; min-width: 50px; text-align: right; }
+.act-bar em small { margin-left: 4px; font: 800 11px/1 var(--font); color: color-mix(in srgb, var(--bg) 70%, transparent); }
+.act-why { margin: 4px 0 0; font: 600 12px/1.4 var(--font); color: color-mix(in srgb, var(--bg) 62%, transparent); }

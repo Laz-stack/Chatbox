@@ -7,7 +7,7 @@ import { STEER, parseScene, splitTurn, hasCastLines, resolveSpeaker, passengersI
 import { complete, PROVIDERS } from '../providers.js';
 import { buildPrompt } from '../prompt.js';
 import { shouldSummarize, summarize } from '../memory.js';
-import { chronicle, chronicleDue, trackingOn, changeText, markStation, undoReply } from '../chronicle.js';
+import { chronicle, chronicleDue, trackingOn, changeText, markStation, undoReply, BOND_KEYS } from '../chronicle.js';
 import { sortChapters, chapterSpans, chapterAt, addChapter, renameChapter, removeChapter, chapterHeadings, recapDue, writeRecap, recapFacts, recapMeta, recapFresh } from '../chapters.js';
 import { clockOn, chipText, longText, partOfDay, clockSheet } from '../clock.js';
 import { readTime } from '../storytime.js';
@@ -1361,7 +1361,7 @@ export async function chatView(id, focusId = null) {
           const p = cast.find((q) => q.id === x.who);
           if (!p) continue;
           const o = out.people.get(p.id) || { p, rows: [], fresh: false };
-          o.rows.push({ text: changeText(x.d), why: x.why || '' });
+          o.rows.push({ text: changeText(x.d), why: x.why || '', d: x.d || {} });
           o.fresh ||= fresh;
           out.people.set(p.id, o);
         }
@@ -1429,7 +1429,15 @@ export async function chatView(id, focusId = null) {
         return head + hist;
       }
       if (k === 'bonds') {
-        return `<div class="act-k">BONDS</div>${[...o.people.values()].map((x) => `<div class="act-r"><span><b class="act-n">${esc(x.p.name)}</b> ${esc(x.rows.map((r) => r.text).join(', '))}</span>${x.rows.at(-1).why ? `<small>${esc(x.rows.at(-1).why)}</small>` : ''}</div>`).join('')}${go(`#/bonds/${id}`, 'Open Bonds')}`;
+        const cast = ix ? ix.people : castOf(ch);
+        const now = cast.filter((p) => chat.bonds?.[p.id]);
+        const list = now.length ? now : [...o.people.values()].map((x) => x.p);
+        const body = list.map((p) => {
+          const b = chat.bonds?.[p.id];
+          const moved = o.people.get(p.id)?.rows.at(-1);
+          return `<div class="act-bp"><div class="act-bn"><b>${esc(p.name)}</b></div>${b ? BOND_KEYS.map(([key, label]) => `<div class="act-bar"><span>${label}</span><i><u style="width:${Math.max(0, Math.min(100, b[key] || 0))}%"></u></i><em>${Math.round(b[key] || 0)}${moved?.d?.[key] ? `<small>${moved.d[key] > 0 ? '+' : '−'}${Math.abs(moved.d[key])}</small>` : ''}</em></div>`).join('') : ''}${moved?.why ? `<p class="act-why">${esc(moved.why)}</p>` : ''}</div>`;
+        }).join('');
+        return `<div class="act-k">BONDS · NOW</div>${body}${go(`#/bonds/${id}`, 'Open Bonds')}`;
       }
       if (k === 'place') return `<div class="act-k">PLACE</div><b>${esc(o.place.at(-1).text)}</b><p>${o.place.at(-1).created ? 'A new place on the map.' : 'Where the story is now.'}</p>${go(`#/map/${id}`, 'Open the map')}`;
       if (k === 'adv') return `<div class="act-k">QUESTS AND ITEMS</div>${o.adv.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/adventure/${id}`, 'Open quests')}`;
