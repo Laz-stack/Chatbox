@@ -2856,3 +2856,29 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .sy-screen .sticky-cta .btn-primary { background: var(--cream); color: var(--bg); }
 .sy-screen .sticky-cta .btn-primary svg { color: var(--bg); }
 @media (prefers-reduced-transparency: reduce) { .lh-screen .hero-kicker { background: var(--plate); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* ================= Chat menu, simpler (owner pick B: picture header) ================= */
+.cm-hero { position: relative; height: 190px; margin: -16px -16px 0; overflow: hidden; border-radius: 30px 30px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--accent, #FB4DAA) 30%, #0A0A0A), #0A0A0A); }
+.cm-hp { position: absolute; inset: 0; }
+.cm-hp img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
+.cm-hp > :not(img) { position: absolute; left: 50%; top: 28px; transform: translateX(-50%); }
+.cm-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 30%, var(--bg)); }
+.cm-hn { position: absolute; left: 20px; right: 20px; bottom: 12px; z-index: 1; }
+.cm-hn b { display: block; font: 800 24px/1.1 var(--font); letter-spacing: -.02em; }
+.cm-hn small { display: block; margin-top: 3px; font: 600 13px/1.2 var(--font); color: var(--soft); }
+.cm-title { margin: 6px 6px 12px; font: 800 22px/1.1 var(--font); }
+.cm-quick { grid-template-columns: repeat(3, 1fr); }
+.cm-grp { background: none; border-radius: 0; overflow: visible; display: grid; gap: 7px; }
+.cm-row { background: var(--plate); border-radius: 26px; min-height: 56px; padding: 6px 18px 6px 8px; }
+.cm-row + .cm-row::before { display: none; }
+.cm-row .cm-tx small { color: var(--muted); }
+.cm-row[aria-checked='true'] .switch::before { background: var(--cream); }
+
+/* menu review fixes */
+.cm-hero { margin: -16px -20px 0; border-radius: 32px 32px 0 0; }
+.cm-hero::after { background: linear-gradient(transparent 15%, rgba(0, 0, 0, .75) 70%, var(--black)); }
+.cm-hp { display: flex; justify-content: center; padding-top: 28px; }
+.cm-hp > :not(img) { position: static; transform: none; }
+.cm-hp img { object-position: 50% 20%; }
+.cm-hn b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+.cm-back .cm-ic { background: transparent; }
