@@ -10,12 +10,12 @@ const str = (v) => (v == null ? '' : String(v).trim());
 export async function readTime({ chat, cast, persona, conn, signal }) {
   if (!conn || PROVIDERS[conn.provider]?.format === 'demo') throw new Error('Reading the time needs an AI connection (Depot › Connections).');
   const you = persona?.name?.trim() || 'the user';
-  const nameOf = (m) => (m.dir ? 'Time note' : m.role === 'user' ? you : cast.find((p) => p.id === m.speaker)?.name || cast[0]?.name || 'Narrator');
+  const nameOf = (m) => (m.dir === 'twist' ? 'Event' : m.dir ? 'Time note' : m.role === 'user' ? you : cast.find((p) => p.id === m.speaker)?.name || cast[0]?.name || 'Narrator');
   const c = chat.clock || newClock();
   const recent = chat.messages
     .filter((m) => !m.error)
     .slice(-18)
-    .map((m) => `${nameOf(m)}: ${str(m.dir ? m.time || textOf(m) : textOf(m)).replace(/!\[[^\]]*\]\([^)]*\)/g, '').slice(0, 900)}`)
+    .map((m) => `${nameOf(m)}: ${str(m.dir === 'twist' ? m.twist?.title || '' : m.dir ? m.time || textOf(m) : textOf(m)).replace(/!\[[^\]]*\]\([^)]*\)/g, '').slice(0, 900)}`)
     .join('\n\n');
   const brief = { clock_now: { day: c.day, time: hhmm(c.min), weather: c.weather }, story_so_far: str(chat.summary?.text).slice(0, 1500), recent_chat: recent };
   const ask =

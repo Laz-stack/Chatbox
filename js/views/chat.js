@@ -840,13 +840,14 @@ export async function chatView(id, focusId = null) {
     const writeChip = () => `<button type="button" class="press" data-chip="write">${icon('edit', 16)}Write for me</button>`;
     const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>`;
     function renderChips() {
+      setOffer();
       // While a reply is being written the chips stay in place, disabled, so nothing jumps.
       chips.classList.toggle('wait', busy);
       if (busy) return chips.querySelectorAll('button').forEach((b) => (b.disabled = true));
       const last = chat.messages[chat.messages.length - 1];
       let h = '';
       if (scene) {
-        if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
+        if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time' || last.dir === 'twist')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
         // After a reply, the reply's own actions come first; the steering choices follow the separator.
         if (last?.role === 'assistant' && !last.first) h += `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
         h += Object.entries(STEER).map(([k, s]) => `<button type="button" class="press" data-steer="${k}">${icon(s.icon, 16)}${s.label}</button>`).join('');
@@ -1338,8 +1339,11 @@ export async function chatView(id, focusId = null) {
       if (busy) return;
       openTwistSheet({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn: connectionFor(ch), save: () => saveChat(chat, false), onAccept: (t) => acceptTwist(t) });
     }
+    let twistLock = false;
     async function acceptTwist(t) {
-      if (busy) return;
+      if (twistLock) return;
+      if (busy) return toast('Wait for the reply to finish, then try again.');
+      twistLock = true;
       const o = optsOf(chat);
       const m = { id: uid(), role: 'user', dir: 'twist', twist: { title: t.title, text: t.text, danger: t.danger }, alts: [twistNote(t, me().name?.trim() || 'the user', o)], alt: 0, at: Date.now() };
       chat.messages.push(m);
@@ -1352,12 +1356,13 @@ export async function chatView(id, focusId = null) {
       log.insertAdjacentHTML('beforeend', msgHTML(m, chat.messages.length - 1, true));
       toBottom(true);
       await save();
+      twistLock = false;
       generate('reply');
     }
     function setOffer() {
       const box = root.querySelector('#twOffer');
       if (!box) return;
-      box.hidden = !chat.twistOffer;
+      box.hidden = !chat.twistOffer || busy;
       box.innerHTML = chat.twistOffer ? twistOfferHTML(chat.twistOffer) : '';
     }
     // On its own: after a reply, when the chat's "Surprises on their own" is due, one alert is offered.

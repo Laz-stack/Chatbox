@@ -42,6 +42,7 @@ const demoDraw = (opts, n) => {
 
 const isDemo = (conn) => !conn || PROVIDERS[conn.provider]?.format === 'demo';
 const str = (v) => String(v ?? '').trim();
+const clean = (v, max) => String(v ?? '').replace(/[\[\]{}<>\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 function recent(chat, cast, persona, n = 10) {
   const you = persona?.name?.trim() || 'User';
@@ -60,7 +61,7 @@ export async function drawTwists({ chat, cast, persona, conn, opts, n = 3, signa
   const level = { calm: 'a small surprise, not a threat', tense: 'real pressure or a worrying turn, nothing certain to hurt anyone', deadly: 'a serious, life-threatening danger or confrontation' }[opts.danger] || 'real pressure';
   const kind = { any: 'any kind of event that suits the scene', danger: 'a dangerous encounter or threat', mystery: 'a mystery, a clue or something unexplained', people: 'a person arriving or a conflict between people', world: 'something in the world around them: weather, a place, an alarm, an accident' }[opts.kind] || 'any kind';
   const style = { grounded: 'realistic and grounded in the story so far', pulpy: 'bold, fast and a little theatrical', dark: 'dark and tense in tone' }[opts.style] || 'grounded';
-  const stakes = opts.stakes === 'real' ? 'Consequences may be real and lasting, but never decide what happens to anyone at the end of the event.' : `Nobody is permanently harmed by the event itself, including ${you} and the main characters; give them room to react and survive.`;
+  const stakes = (opts.stakes === 'real' ? 'Consequences may be real and lasting, but never decide what happens to anyone at the end of the event.' : `Nobody is permanently harmed by the event itself, including ${you} and the main characters; give them room to react and survive.`) + ` Aim any threat at the scene and at other people, never at ${you}: do not injure, capture or kill ${you}.`;
   const ask =
     `Write ${n} different sudden events that could interrupt this scene. Return {"twists":[{"title":"...","text":"...","danger":2}]}. ` +
     `Level: ${level}. Kind: ${kind}. Style: ${style}. ${stakes} ` +
@@ -69,7 +70,7 @@ export async function drawTwists({ chat, cast, persona, conn, opts, n = 3, signa
   const text = await helperComplete(conn, 'twist', { system: 'You are the director of an interactive story. Reply with ONE JSON object and nothing else.', messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: 900, signal });
   const out = extractJson(text);
   const list = (Array.isArray(out.twists) ? out.twists : [])
-    .map((t) => ({ title: str(t.title).slice(0, 48), text: str(t.text).slice(0, 260), danger: Math.min(3, Math.max(1, +t.danger || LEVEL[opts.danger] || 2)), kind: opts.kind }))
+    .map((t) => ({ title: clean(t.title, 48), text: clean(t.text, 260), danger: Math.min(3, Math.max(1, +t.danger || LEVEL[opts.danger] || 2)), kind: opts.kind }))
     .filter((t) => t.title && t.text)
     .slice(0, n);
   return list.length ? list : demoDraw(opts, n);
@@ -77,8 +78,8 @@ export async function drawTwists({ chat, cast, persona, conn, opts, n = 3, signa
 
 // What the character is told when you accept one.
 export function twistNote(t, you, opts) {
-  const stakes = opts.stakes === 'real' ? 'The consequences can be real and lasting.' : `Nobody is permanently harmed by this event itself; ${you} and the main characters can react and survive.`;
-  return `Sudden event: ${t.title}. ${t.text} Bring this into the scene naturally in your next reply: show it happening and let the characters react in their own way. Do not decide what ${you} does or says, and do not resolve it all at once. ${stakes}`;
+  const stakes = (opts.stakes === 'real' ? 'The consequences can be real and lasting.' : `Nobody is permanently harmed by this event itself; ${you} and the main characters can react and survive.`) + ` Never narrate harm, capture or death for ${you}; aim any threat at the scene and at other people.`;
+  return `Sudden event: ${clean(t.title, 48)}. ${clean(t.text, 260)} Bring this into the scene naturally in your next reply: show it happening and let the characters react in their own way. Do not decide what ${you} does or says, and do not resolve it all at once. ${stakes}`;
 }
 
 // A "Station alert" arrives on its own: counted in replies since the last one.
@@ -107,13 +108,13 @@ export function openTwistSheet(cb) {
   let ctl = null;
   const pips = (d) => `<span class="tw-pips" aria-label="Danger ${d} of 3">${[1, 2, 3].map((i) => `<i${i <= d ? ' class="on"' : ''}></i>`).join('')}</span>`;
   const html = `<h2 class="sheet-title">Pick a twist</h2>
-    <p class="tw-sub" id="twSub">Tap a card to flip it.</p>
+    <p class="tw-sub" id="twSub" aria-live="polite">Tap a card to flip it.</p>
     ${seg('danger', 'Danger', DANGERS, chat.twist.danger)}
     ${seg('kind', 'Kind', KINDS, chat.twist.kind)}
     <div class="tw-cards" id="twCards" role="group" aria-label="Twist cards"></div>
     <button type="button" class="btn-primary press tw-go" id="twGo" disabled><span>Accept this twist</span></button>
     <div class="tw-btns"><button type="button" class="press" id="twAgain">Draw again</button><button type="button" class="press" id="twEdit" disabled>Edit first</button></div>
-    <details class="ed-d tw-more"><summary><span class="ed-k">More settings</span><span class="ed-v">Stakes, style, surprises</span></summary><div class="ed-b">
+    <details class="ed-d tw-moreset"><summary><span class="ed-k">More settings</span><span class="ed-v">Stakes, style, surprises</span></summary><div class="ed-b">
       <div><p class="tw-l">Stakes</p>${seg('stakes', 'Stakes', STAKES, chat.twist.stakes)}<p class="tw-h">Safe: nobody is permanently hurt. Real: consequences can stick.</p></div>
       <div><p class="tw-l">Style</p>${seg('style', 'Style', STYLES, chat.twist.style)}</div>
       <div><label class="tw-sw"><span><b>Surprises on their own</b><small>A Station alert appears now and then. You can accept or dodge it.</small></span><button type="button" class="switch" role="switch" id="twAuto" aria-checked="${!!chat.twist.auto}" aria-label="Surprises on their own"><span class="knob"></span></button></label>
@@ -140,23 +141,26 @@ export function openTwistSheet(cb) {
       };
       const draw = async () => {
         ctl?.abort();
-        ctl = new AbortController();
+        const my = (ctl = new AbortController());
         pick = -1;
         paint(true);
         $('#twSub').textContent = 'Drawing…';
         try {
-          cards = (await drawTwists({ chat, cast: cb.cast, persona: cb.persona, conn: cb.conn, opts: chat.twist, signal: ctl.signal })).map((c) => ({ ...c, open: false }));
+          cards = (await drawTwists({ chat, cast: cb.cast, persona: cb.persona, conn: cb.conn, opts: chat.twist, signal: my.signal })).map((c) => ({ ...c, open: false }));
+          if (my.signal.aborted) return;
         } catch (e) {
-          if (ctl.signal.aborted) return;
+          if (my.signal.aborted) return;
           cards = (await drawTwists({ chat, cast: cb.cast, persona: cb.persona, conn: null, opts: chat.twist })).map((c) => ({ ...c, open: false }));
           toast('Couldn’t reach the helper. Showing ready-made twists.');
         }
-        tries++;
+        pick = -1;
         $('#twSub').textContent = 'Tap a card to flip it.';
         paint(false);
       };
       const save = () => cb.save?.();
+      let accepted = false;
       s.addEventListener('click', async (e) => {
+        if (e.target.closest('[contenteditable]')) return;
         const sg = e.target.closest('[data-seg] button');
         if (sg) {
           const id = sg.parentElement.dataset.seg;
@@ -168,7 +172,6 @@ export function openTwistSheet(cb) {
         }
         const cd = e.target.closest('.tw-card[data-i]');
         if (cd && !cd.classList.contains('loading')) {
-          if (cd.isContentEditable) return;
           const i = +cd.dataset.i;
           cards[i].open = true;
           pick = i;
@@ -180,7 +183,10 @@ export function openTwistSheet(cb) {
         if (e.target.closest('#twEdit')) {
           const t = $('#twCards .tw-card.on .tw-t');
           if (!t) return;
-          t.contentEditable = 'true';
+          t.contentEditable = 'plaintext-only';
+          if (t.contentEditable !== 'plaintext-only') t.contentEditable = 'true';
+          t.setAttribute('role', 'textbox');
+          t.setAttribute('aria-label', 'Edit the twist text');
           t.focus();
           return;
         }
@@ -190,12 +196,14 @@ export function openTwistSheet(cb) {
           sw.setAttribute('aria-checked', String(v));
           chat.twist.auto = v;
           $('#twFreq').hidden = !v;
+          if (v && !chat.twistAt) markTwist(chat);
           save();
           return;
         }
-        if (e.target.closest('#twGo') && pick >= 0) {
+        if (e.target.closest('#twGo') && pick >= 0 && !accepted) {
+          accepted = true;
           const card = $('#twCards .tw-card.on');
-          const c = { ...cards[pick], text: str(card?.querySelector('.tw-t')?.textContent) || cards[pick].text };
+          const c = { ...cards[pick], text: clean(card?.querySelector('.tw-t')?.textContent, 260) || cards[pick].text };
           close();
           setTimeout(() => cb.onAccept(c), 60);
         }
@@ -215,4 +223,4 @@ export function openTwistSheet(cb) {
 }
 
 export const twistOfferHTML = (o) =>
-  `<div class="tw-offer-in" role="group" aria-label="Station alert"><div class="tw-k">STATION ALERT</div><b>${esc(o.title)}</b><p>${esc(o.text)}</p><div class="tw-btns"><button type="button" class="press tw-p" data-tw="go">Let it happen</button><button type="button" class="press" data-tw="dodge">Dodge</button></div></div>`;
+  `<div class="tw-offer-in" role="group" aria-label="Station alert" aria-live="polite"><div class="tw-k">STATION ALERT</div><b>${esc(o.title)}</b><p>${esc(o.text)}</p><div class="tw-btns"><button type="button" class="press tw-p" data-tw="go">Let it happen</button><button type="button" class="press" data-tw="dodge">Dodge</button></div></div>`;
