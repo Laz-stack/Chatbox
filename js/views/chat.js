@@ -12,6 +12,7 @@ import { sortChapters, chapterSpans, chapterAt, addChapter, renameChapter, remov
 import { clockOn, chipText, longText, partOfDay, clockSheet } from '../clock.js';
 import { readTime } from '../storytime.js';
 import { advOn, roll, RESULT, suggestMoves, advRowText } from '../adventure.js';
+import { openTwistSheet, drawTwists, twistNote, optsOf, autoDue, markTwist, twistOfferHTML } from '../twist.js';
 import { hereOf, untravel } from '../worldmap.js';
 import { sttSupported, listen, speakParts, stopParts } from '../voice.js';
 import { voiceSheet } from './voicesheet.js';
@@ -185,6 +186,7 @@ export async function chatView(id, focusId = null) {
     <p class="vh" id="msgHint">Enter opens message actions.</p>
     <div class="log${story ? ' story' : ''}" id="log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Chat with ${esc(ch.name)}"></div>
     <div class="mk-dock"><button type="button" class="mk-back press" id="mkBack" hidden></button></div>
+    <div class="tw-offer" id="twOffer"${chat.twistOffer ? '' : ' hidden'}>${chat.twistOffer ? twistOfferHTML(chat.twistOffer) : ''}</div>
     <div class="chips${scene ? ' steer' : ''}" id="chips"></div>
     ${ix && !scene ? '<div class="nextbar" id="nextbar" role="radiogroup" aria-label="Who answers next"></div>' : ''}
     <form class="composer" id="composer">
@@ -224,7 +226,7 @@ export async function chatView(id, focusId = null) {
       const pic = vis(win) && win.classList.contains('has-pic') && !win.classList.contains('fold');
       let top = head.getBoundingClientRect().bottom;
       if (vis(win)) top = Math.max(top, win.getBoundingClientRect().bottom);
-      const tops = ['#tipBar', '#chips', '#nextbar', '#composer'].map((q) => chatEl.querySelector(q)).filter(vis).map((e) => e.getBoundingClientRect().top);
+      const tops = ['#tipBar', '#twOffer', '#chips', '#nextbar', '#composer'].map((q) => chatEl.querySelector(q)).filter(vis).map((e) => e.getBoundingClientRect().top);
       const dock = tops.length ? Math.max(0, cr.bottom - Math.min(...tops)) : 0;
       const cur = Number.parseFloat(chatEl.style.getPropertyValue('--dock')) || 0;
       const ctop = Number.parseFloat(chatEl.style.getPropertyValue('--topov')) || 0;
@@ -236,12 +238,20 @@ export async function chatView(id, focusId = null) {
       }
     };
     const floatRO = new ResizeObserver(() => floatLayout());
-    ['.chat-head', '#win', '#chips', '#composer', '#tipBar', '#nextbar'].forEach((q) => { const e = chatEl.querySelector(q); e && floatRO.observe(e); });
+    ['.chat-head', '#win', '#chips', '#composer', '#tipBar', '#nextbar', '#twOffer'].forEach((q) => { const e = chatEl.querySelector(q); e && floatRO.observe(e); });
     new MutationObserver(() => { chatEl.querySelectorAll('#tipBar, #nextbar').forEach((e) => floatRO.observe(e)); floatLayout(); }).observe(chatEl, { childList: true });
     requestAnimationFrame(floatLayout);
     window.addEventListener('resize', floatLayout);
     cleanupFloat = () => { floatRO.disconnect(); window.removeEventListener('resize', floatLayout); };
 
+    root.querySelector('#twOffer')?.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-tw]');
+      if (!b || !chat.twistOffer) return;
+      if (b.dataset.tw === 'go') return acceptTwist(chat.twistOffer);
+      chat.twistOffer = null;
+      setOffer();
+      await saveChat(chat, false);
+    });
     // ---------- rendering ----------
     const lastAiIndex = () => {
       for (let i = chat.messages.length - 1; i >= 0; i--) if (chat.messages[i].role === 'assistant') return i;
@@ -390,6 +400,7 @@ export async function chatView(id, focusId = null) {
     function dirSign(m) {
       if (m.dir === 'time') return `<p class="scn-dir">${icon('clock', 14)}${esc(m.time || 'Time skip')}</p>`;
       if (m.dir === 'travel') return `<p class="scn-dir">${icon('route', 14)}${esc(m.time || 'Travelled')}</p>`;
+      if (m.dir === 'twist') return `<p class="scn-dir twist-dir">${icon('dice', 14)}<span><b>Station alert · ${esc(m.twist?.title || 'Twist')}</b>${m.twist?.text ? `<small>${esc(m.twist.text)}</small>` : ''}</span></p>`;
       const label = m.dir === 'away' ? `While you were away · ${awaySpan(m.away?.ms || 0)}` : STEER[m.dir]?.label || 'Direction';
       return `<p class="scn-dir">${icon(m.dir === 'away' ? 'bell' : STEER[m.dir]?.icon || 'chev', 14)}${esc(label)}</p>`;
     }
@@ -827,16 +838,18 @@ export async function chatView(id, focusId = null) {
       if (scroll) toBottom(true);
     }
     const writeChip = () => `<button type="button" class="press" data-chip="write">${icon('edit', 16)}Write for me</button>`;
+    const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>`;
     function renderChips() {
+      setOffer();
       // While a reply is being written the chips stay in place, disabled, so nothing jumps.
       chips.classList.toggle('wait', busy);
       if (busy) return chips.querySelectorAll('button').forEach((b) => (b.disabled = true));
       const last = chat.messages[chat.messages.length - 1];
       let h = '';
       if (scene) {
-        if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
+        if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time' || last.dir === 'twist')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
         // After a reply, the reply's own actions come first; the steering choices follow the separator.
-        if (last?.role === 'assistant' && !last.first) h += `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}<span class="chip-sep" aria-hidden="true"></span>`;
+        if (last?.role === 'assistant' && !last.first) h += `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
         h += Object.entries(STEER).map(([k, s]) => `<button type="button" class="press" data-steer="${k}">${icon(s.icon, 16)}${s.label}</button>`).join('');
         chips.innerHTML = h;
         chips.scrollLeft = 0;
@@ -845,7 +858,7 @@ export async function chatView(id, focusId = null) {
       }
       if (last?.role === 'assistant' && last.first) h = writeChip();
       if (last?.role === 'assistant' && !last.first) {
-        h = `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>` + writeChip();
+        h = `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>` + writeChip() + twistChip();
         if (ix) h += `<button type="button" class="press" data-chip="reply">${icon('chev', 16)}${!isMode(chat.next) ? esc(speakerOf({ speaker: chat.next }).name) + ' speaks' : 'Next line'}</button>`;
       }
       else if (last?.role === 'user') h = `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get a reply</button>`;
@@ -1203,6 +1216,7 @@ export async function chatView(id, focusId = null) {
       // Route map and Bonds: a short background read every couple of replies.
       if (!error && text.trim() && (trackingOn(S.settings) || advOn(chat)) && chronicleDue(chat)) runChronicle(conn);
       if (!error && text.trim() && advOn(chat)) runMoves(conn, target);
+      if (!error && text.trim() && autoDue(chat)) offerTwist(conn);
       if (vm.on) vmAfterReply(error ? null : target);
     }
 
@@ -1319,6 +1333,50 @@ export async function chatView(id, focusId = null) {
       toBottom(true);
       await save();
       generate('reply');
+    }
+    // Twist: a sudden event. The card you pick becomes a note for the characters, shown as a "Station alert".
+    function openTwist() {
+      if (busy) return;
+      openTwistSheet({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn: connectionFor(ch), save: () => saveChat(chat, false), onAccept: (t) => acceptTwist(t) });
+    }
+    let twistLock = false;
+    async function acceptTwist(t) {
+      if (twistLock) return;
+      if (busy) return toast('Wait for the reply to finish, then try again.');
+      twistLock = true;
+      const o = optsOf(chat);
+      const m = { id: uid(), role: 'user', dir: 'twist', twist: { title: t.title, text: t.text, danger: t.danger }, alts: [twistNote(t, me().name?.trim() || 'the user', o)], alt: 0, at: Date.now() };
+      chat.messages.push(m);
+      markTwist(chat);
+      chat.twistOffer = null;
+      setOffer();
+      log.querySelector('.empty')?.remove();
+      log.querySelector('.err')?.remove();
+      log.querySelectorAll('.msg-tools').forEach((x) => x.remove());
+      log.insertAdjacentHTML('beforeend', msgHTML(m, chat.messages.length - 1, true));
+      toBottom(true);
+      await save();
+      twistLock = false;
+      generate('reply');
+    }
+    function setOffer() {
+      const box = root.querySelector('#twOffer');
+      if (!box) return;
+      box.hidden = !chat.twistOffer || busy;
+      box.innerHTML = chat.twistOffer ? twistOfferHTML(chat.twistOffer) : '';
+    }
+    // On its own: after a reply, when the chat's "Surprises on their own" is due, one alert is offered.
+    async function offerTwist(conn) {
+      try {
+        markTwist(chat);
+        const [t] = await drawTwists({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn, opts: optsOf(chat), n: 1 });
+        if (!t || destroyed) return;
+        chat.twistOffer = t;
+        await saveChat(chat, false);
+        setOffer();
+      } catch (e) {
+        /* a missed surprise is fine */
+      }
     }
     // ---------- voice ----------
     // A reply as spoken parts: narration in the default voice, each speaker in their own.
@@ -3406,6 +3464,7 @@ export async function chatView(id, focusId = null) {
       const b = e.target.closest('[data-chip]');
       if (!b || busy) return;
       if (b.dataset.chip === 'write') return writeForMe();
+      if (b.dataset.chip === 'twist') return openTwist();
       if (b.dataset.chip === 'watch') return watchSheet();
       generate(b.dataset.chip);
     };

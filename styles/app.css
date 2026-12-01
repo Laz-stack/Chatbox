@@ -2925,3 +2925,56 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .dc-m { color: var(--muted); font: 600 12px/1.4 var(--font); margin: 4px 0 10px; }
 .dc-q { font: 500 13px/1.45 var(--font); color: var(--soft); margin-top: 6px; }
 .dc-q small { display: block; font: 800 11px var(--font); color: var(--muted); margin-bottom: 2px; }
+
+/* ================= Twist: sudden events ================= */
+.tw-sub { margin: -4px 0 12px; color: var(--muted); font: 600 13px/1.3 var(--font); }
+.tw-seg { display: flex; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 26px; background: var(--plate); overflow-x: auto; scrollbar-width: none; }
+.tw-seg::-webkit-scrollbar { display: none; }
+.tw-seg button { flex: 1 0 auto; min-height: 44px; padding: 0 14px; border-radius: 22px; color: var(--soft); font: 700 13px/1 var(--font); }
+.tw-seg [aria-checked='true'] { background: var(--cream); color: var(--bg); }
+.tw-cards { display: flex; gap: 10px; margin: 6px -20px 14px; padding: 0 20px 4px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.tw-cards::-webkit-scrollbar { display: none; }
+.tw-card { flex: none; width: 210px; min-height: 230px; border-radius: 26px; padding: 16px; scroll-snap-align: center; text-align: left; display: flex; flex-direction: column; justify-content: space-between; }
+.tw-card.back { align-items: center; justify-content: center; background: var(--plate2); color: #777; font: 800 42px/1 var(--font); }
+.tw-card.loading { animation: pulse 1.4s ease-in-out infinite; }
+.tw-card.up { background: var(--plate); color: var(--cream); cursor: pointer; }
+.tw-card.up.on { background: var(--cream); color: var(--bg); }
+.tw-k { font: 800 11px/1 var(--font); color: var(--muted); }
+.tw-card.up.on .tw-k { color: #555; }
+.tw-card h5 { margin: 8px 0 6px; font: 800 21px/1.1 var(--font); }
+.tw-t { margin: 0; font: 600 14px/1.45 var(--font); color: var(--soft); outline: none; }
+.tw-card.up.on .tw-t { color: #222; }
+.tw-t[contenteditable='true'] { box-shadow: 0 0 0 2px #0A0A0A33; border-radius: 8px; padding: 4px; }
+.tw-pips { display: flex; gap: 4px; }
+.tw-pips i { width: 20px; height: 6px; border-radius: 3px; background: #ffffff33; }
+.tw-pips i.on { background: var(--cream); }
+.tw-card.up.on .tw-pips i { background: #0A0A0A33; }
+.tw-card.up.on .tw-pips i.on { background: #0A0A0A; }
+.tw-go { background: var(--cream); color: var(--bg); }
+.tw-go:disabled { opacity: .4; }
+.tw-btns { display: flex; gap: 8px; margin-top: 8px; }
+.tw-btns button { flex: 1; min-height: 48px; border-radius: 24px; background: var(--plate); color: var(--cream); font: 700 14px/1 var(--font); }
+.tw-btns button:disabled { opacity: .4; }
+.tw-more { margin-top: 12px; }
+.tw-l { margin: 0 0 6px; font: 800 12px/1 var(--font); color: var(--muted); }
+.tw-h { margin: 0; color: var(--muted); font: 600 12px/1.4 var(--font); }
+.tw-sw { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.tw-sw b { display: block; font: 700 14px/1.2 var(--font); }
+.tw-sw small { display: block; margin-top: 2px; color: var(--muted); font: 600 12px/1.35 var(--font); }
+.tw-sw .switch[aria-checked='true'] { background: var(--cream); }
+.tw-offer { margin: 0 12px 6px; }
+.tw-offer[hidden] { display: none; }
+.tw-offer-in { background: color-mix(in srgb, var(--plate) 92%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 26px; padding: 14px 16px; }
+.tw-offer-in .tw-k { color: var(--muted); }
+.tw-offer-in b { display: block; margin: 4px 0 3px; font: 800 17px/1.2 var(--font); }
+.tw-offer-in p { margin: 0 0 10px; color: var(--soft); font: 600 13px/1.4 var(--font); }
+.tw-offer-in .tw-btns { margin-top: 0; }
+.tw-offer-in .tw-btns button { background: var(--plate2); }
+.tw-offer-in .tw-btns .tw-p { background: var(--cream); color: var(--bg); }
+.twist-dir { display: flex; align-items: flex-start; gap: 8px; text-align: left; }
+.twist-dir b { display: block; font: 800 13px/1.3 var(--font); }
+.twist-dir small { display: block; margin-top: 2px; font: 600 12px/1.4 var(--font); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .tw-card.loading { animation: none; } }
+
+.tw-moreset { margin-top: 12px; }
+.tw-t:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
