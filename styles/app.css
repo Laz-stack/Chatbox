@@ -2818,6 +2818,19 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .index > .sw > .ix, .index > .ix { background: var(--plate); color: var(--cream); border-radius: 28px; box-shadow: inset 4px 0 0 var(--c, #2EAA67); }
 .index .ix .row-s { color: var(--muted); opacity: 1; }
 .ln-sec { margin-top: 14px; }
+/* Fares, same vibes: quiet chips, the paper receipts stay; months before and the total sit under them */
+.rc-chips button { background: var(--plate); box-shadow: none; color: var(--soft); }
+.rc-chips [aria-selected='true'] { background: var(--cream); color: var(--bg); }
+.rc-hint { color: var(--muted); }
+.rc-hist { margin-top: 22px; display: grid; gap: 8px; }
+.rh-top { display: flex; justify-content: space-between; align-items: baseline; padding: 0 8px 6px; font: 800 15px/1 var(--font); color: var(--soft); }
+.rh-top b { font: 800 34px/1 var(--font); color: var(--cream); letter-spacing: -.02em; }
+.rh-r { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 12px; min-height: 52px; padding: 0 20px; border-radius: 26px; background: var(--plate); font: 700 14px/1 var(--font); color: var(--soft); }
+.rh-r.now { color: var(--cream); }
+.rh-r .num { color: var(--cream); font-weight: 800; }
+.rh-bar { height: 8px; border-radius: 4px; background: var(--plate2); overflow: hidden; }
+.rh-bar i { display: block; height: 100%; border-radius: 4px; background: var(--cream); }
+.rh-r:not(.now) .rh-bar i { background: var(--muted); }
 .ln-grp .ix.ln-head { min-height: 56px; }
 .ln-grp .ix.ln-head .row-s { display: none; }
 .ln-grp .ln-dot, .ln-grp .ln-stn::before, .ln-grp .ln-stn::after { display: none; }

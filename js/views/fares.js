@@ -171,6 +171,40 @@ export function faresView() {
       .join('')}</div>`;
   };
 
+  // ---------- Months before: what each month cost, and the total on fares ----------
+  const monthCost = (m) => {
+    let t = 0;
+    for (const [id, c] of Object.entries(m.conns || {})) {
+      const v = costOf(c, id);
+      if (v.cost != null) t += v.cost;
+    }
+    for (const p of Object.values(m.pics?.conns || {})) t += picCost(p);
+    for (const [id, c] of Object.entries(m.helper?.conns || {})) {
+      const v = costOf(c, id);
+      if (v.cost != null) t += v.cost;
+    }
+    return t;
+  };
+  const histHTML = () => {
+    const keys = [...new Set([...Object.keys(S.fares.months || {}), ...Object.values(S.fares.others || {}).flatMap((m) => Object.keys(m || {}))])];
+    const cur = monthKey(now);
+    const rows = keys
+      .filter((k) => k !== cur)
+      .sort()
+      .reverse()
+      .slice(0, 12)
+      .map((k) => ({ k, v: monthCost(faresMonth(k) || {}) }));
+    const allTime = keys.reduce((a, k) => a + monthCost(faresMonth(k) || {}), 0);
+    if (!rows.length && !allTime) return '';
+    const max = Math.max(0.0001, all, ...rows.map((r) => r.v));
+    const label = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString([], { month: 'short', year: 'numeric' });
+    const bar = (v) => `<span class="rh-bar" aria-hidden="true"><i style="width:${Math.max(v > 0 ? 3 : 0, (v / max) * 100).toFixed(1)}%"></i></span>`;
+    return `<div class="rc-hist"><div class="rh-top"><span>Total on fares</span><b class="num">${money(allTime)}</b></div>
+      <div class="rh-r now"><span>${monthName} so far</span>${bar(all)}<span class="num">${money(all)}</span></div>${rows
+        .map((r) => `<div class="rh-r"><span>${label(r.k)}</span>${bar(r.v)}<span class="num">${money(r.v)}</span></div>`)
+        .join('')}</div>`;
+  };
+
   const order = (top) => [0, 1, 2].map((k) => PAPERS[(top + k) % 3]);
   const hint = (top) => `Swipe the receipt for ${PAPERS[(top + 1) % 3][1]}`;
   const stackHTML = (top) => {
@@ -186,6 +220,7 @@ export function faresView() {
     <div class="rc-chips" role="tablist" aria-label="Receipts">${chips(lastTop)}</div>
     <div class="rc-wrap"><div class="rc-stack" id="rcStack">${stackHTML(lastTop)}</div></div>
     <p class="rc-hint" id="rcHint">${hint(lastTop)}</p>
+    ${histHTML()}
     <div id="rcBusy">${busyHTML(PAPERS[lastTop][0])}</div>
     ${footnote ? `<p class="fhint" style="margin-top:18px">${footnote}</p>` : ''}
   </div>${tabbar('fares')}`;
