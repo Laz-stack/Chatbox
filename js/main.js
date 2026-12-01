@@ -21,7 +21,7 @@ import { toast, closeOverlays } from './ui.js';
 const app = document.getElementById('app');
 
 // Screens you open less often are loaded the first time you go to them.
-const LAZY = ['connections', 'prompts', 'fares', 'interchange', 'lore', 'chronicle', 'adventure', 'worldmap', 'frompicture', 'datacat'];
+const LAZY = ['connections', 'prompts', 'fares', 'interchange', 'lore', 'chronicle', 'adventure', 'worldmap', 'frompicture', 'datacat', 'driftcheck'];
 const view = (mod) =>
   import(`./views/${mod}.js`).catch((e) => {
     toast(navigator.onLine ? 'That screen didn’t load. Try again.' : 'That screen needs a connection the first time you open it.', { kind: 'err' });
@@ -49,6 +49,7 @@ const routes = [
   [/^#\/final\/([^/]+)$/, async (id) => (await view('prompts')).finalView(decodeURIComponent(id))],
   [/^#\/memory\/([^/]+)$/, async (id) => (await view('prompts')).memoryView(decodeURIComponent(id))],
   [/^#\/sync$/, () => syncView()],
+  [/^#\/drift-check$/, async () => (await view('driftcheck')).driftCheckView()],
   [/^#\/adventure\/([^/]+)$/, async (id) => (await view('adventure')).adventureView(decodeURIComponent(id))],
   [/^#\/map\/([^/]+)$/, async (id) => (await view('worldmap')).worldMapView(decodeURIComponent(id))],
   [/^#\/from-picture$/, async () => (await view('frompicture')).fromPictureView()],
