@@ -3037,3 +3037,8 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 @media (prefers-reduced-transparency: reduce) { .chat > .act-dim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(0, 0, 0, .74); } }
 @supports not (backdrop-filter: blur(1px)) { .chat > .act-dim { background: rgba(0, 0, 0, .74); } }
 .act-r .act-n { display: inline; margin: 0; font: 800 13px/1.35 var(--font); }
+
+.twist-dir { cursor: pointer; justify-content: center; align-items: center; }
+.twist-dir span { font: 800 13px/1.3 var(--font); }
+.act-hk { margin-top: 14px; }
+.act-card { max-height: 56%; }
