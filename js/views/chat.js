@@ -406,7 +406,7 @@ export async function chatView(id, focusId = null) {
     function dirSign(m) {
       if (m.dir === 'time') return `<p class="scn-dir">${icon('clock', 14)}${esc(m.time || 'Time skip')}</p>`;
       if (m.dir === 'travel') return `<p class="scn-dir">${icon('route', 14)}${esc(m.time || 'Travelled')}</p>`;
-      if (m.dir === 'twist') return `<p class="scn-dir twist-dir">${icon('dice', 14)}<span><b>Station alert · ${esc(m.twist?.title || 'Twist')}</b>${m.twist?.text ? `<small>${esc(m.twist.text)}</small>` : ''}</span></p>`;
+      if (m.dir === 'twist') return `<p class="scn-dir twist-dir" data-twline role="button" tabindex="0" aria-label="Station alert: ${esc(m.twist?.title || 'Twist')}. Open the twist history.">${icon('dice', 14)}<span>Station alert · ${esc(m.twist?.title || 'Twist')}</span></p>`;
       const label = m.dir === 'away' ? `While you were away · ${awaySpan(m.away?.ms || 0)}` : STEER[m.dir]?.label || 'Direction';
       return `<p class="scn-dir">${icon(m.dir === 'away' ? 'bell' : STEER[m.dir]?.icon || 'chev', 14)}${esc(label)}</p>`;
     }
@@ -1423,8 +1423,10 @@ export async function chatView(id, focusId = null) {
       const go = (href, label) => `<a class="act-go press" href="${href}">${label}</a>`;
       if (k === 'twist') {
         const t = chat.twistOffer;
-        if (!t) return `<div class="act-k">TWIST</div><b>Nothing waiting</b><p>Pick a sudden event for the scene, or switch on surprises in the Twist settings.</p><button type="button" class="act-go press" data-twopen>Pick a twist</button>`;
-        return t ? `<div class="act-k">TWIST</div><b>${esc(t.title)}</b><p>${esc(t.text)}</p><div class="tw-btns"><button type="button" class="press tw-p" data-tw="go">Let it happen</button><button type="button" class="press" data-tw="dodge">Dodge</button></div>` : '';
+        const past = chat.messages.filter((m) => m.dir === 'twist' && m.twist).reverse();
+        const hist = past.length ? `<div class="act-k act-hk">HISTORY · ${past.length}</div>${past.map((m) => `<div class="act-r"><span><b class="act-n">${esc(m.twist.title)}</b></span><small>${esc(m.twist.text)}</small><small>${esc(ago(m.at))}</small></div>`).join('')}` : '';
+        const head = t ? `<div class="act-k">WAITING</div><b>${esc(t.title)}</b><p>${esc(t.text)}</p><div class="tw-btns"><button type="button" class="press tw-p" data-tw="go">Let it happen</button><button type="button" class="press" data-tw="dodge">Dodge</button></div>` : `<div class="act-k">TWIST</div><b>Nothing waiting</b><button type="button" class="act-go press" data-twopen>Pick a twist</button>`;
+        return head + hist;
       }
       if (k === 'bonds') {
         return `<div class="act-k">BONDS</div>${[...o.people.values()].map((x) => `<div class="act-r"><span><b class="act-n">${esc(x.p.name)}</b> ${esc(x.rows.map((r) => r.text).join(', '))}</span>${x.rows.at(-1).why ? `<small>${esc(x.rows.at(-1).why)}</small>` : ''}</div>`).join('')}${go(`#/bonds/${id}`, 'Open Bonds')}`;
@@ -1528,6 +1530,16 @@ export async function chatView(id, focusId = null) {
       document.removeEventListener('keydown', actKey);
       clearTimeout(actTimer);
     };
+    function showTwistHistory() {
+      openAct();
+      setTimeout(() => root.querySelector('#actDrawer [data-act="twist"]')?.click(), 80);
+    }
+    log.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('[data-twline]')) {
+        e.preventDefault();
+        showTwistHistory();
+      }
+    });
     async function dodgeTwist() {
       chat.twistOffer = null;
       setOffer();
@@ -2548,6 +2560,7 @@ export async function chatView(id, focusId = null) {
       if (chap) return chapterMenu(chap);
       const cg = e.target.closest('[data-chapgo]');
       if (cg) return goChapter(cg.dataset.chapgo);
+      if (e.target.closest('[data-twline]')) return showTwistHistory();
       const pcb = e.target.closest('button[data-pc]');
       if (pcb?.dataset.pc === 'stop') {
         const m = chat.messages.find((x) => x.id === pcb.closest('[data-pcrun]').dataset.pcrun);
