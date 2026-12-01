@@ -3078,3 +3078,8 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .act-bar em { font-style: normal; font-variant-numeric: tabular-nums; min-width: 50px; text-align: right; }
 .act-bar em small { margin-left: 4px; font: 800 11px/1 var(--font); color: color-mix(in srgb, var(--bg) 70%, transparent); }
 .act-why { margin: 4px 0 0; font: 600 12px/1.4 var(--font); color: color-mix(in srgb, var(--bg) 62%, transparent); }
+
+/* Activity drawer: the panel is only as tall as its buttons and sits in the middle */
+.chat > .act-drawer { top: 50%; bottom: auto; height: auto; max-height: calc(100% - 140px); translate: 0 -50%; border-radius: 30px 0 0 30px; }
+.chat > .act-tab { top: calc(50% - 48px); }
+.chat > .act-card { top: 50%; translate: 0 -50%; max-height: 66%; }
