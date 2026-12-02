@@ -101,7 +101,7 @@ function pageTab(t) {
     `<div class="kr-tex" role="radiogroup" aria-label="Paper texture">${Object.entries(TEXTURES)
       .map(([k, x]) => `<button type="button" class="press" role="radio" aria-checked="${t.tex === k}" data-set="tex:${k}"><span class="kr-texsw" data-sw="${k}" aria-hidden="true" style="--c:${PAGES[cur].pg}"></span>${esc(x.label)}</button>`)
       .join('')}</div>` +
-    (t.tex !== 'none' ? range(t, 'str', ['−', '+'], [0, 5]) : '')
+    (t.tex !== 'none' ? range(t, 'str', ['−', '+'], [0, 5]) + tog('texAll', 'On the whole screen', 'The paper grain also goes inside the bubbles, the header, the chips and the message box, under the text. Off: only the page behind them.', t.texAll !== false) : '')
   );
 }
 // Owner pick v48: your own calm colour per character, for names in the text and speech tags.
