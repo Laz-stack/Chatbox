@@ -2235,8 +2235,7 @@ html.dim.page-light :is(.chat .log, .tx-prev) {
 .chat .msg.scene .bubble.scn, .chat .scn .scn-narr, .chat .scn-t, .chat .msg:not(.scene) .bubble, .tx-prev :is(.scn-narr, .scn-t, .bubble) { line-height: var(--read-lh, 1.6); }
 html.narr-upright :is(.chat, .tx-prev, .cv-body) .act { font-style: normal; }
 /* Paper texture: tiled behind the text and scrolling with it; parchment darkens the edges. */
-html:root.page-tex :is(.chat, .tx-prev) { background-color: var(--page, #0A0A0A); background-image: var(--page-tex); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply; box-shadow: var(--page-vig, none); }
-html:root.page-dark-tex :is(.chat, .tx-prev) { background-blend-mode: screen; }
+html:root.page-tex :is(.chat, .tx-prev) { background-color: var(--page, #0A0A0A); background-image: var(--page-tex); background-size: var(--page-tex-size, 256px); background-blend-mode: var(--page-blend, multiply); box-shadow: var(--page-vig, none); }
 /* Under Dim mode a light page reads as Ember; its paper texture rests until Dim is off. */
 html.dim.page-light.page-tex :is(.chat, .tx-prev) { background-image: none; box-shadow: none; }
 .kr-screen .tx-prev { position: sticky; top: calc(8px + var(--safe-t)); z-index: 3; max-height: 34dvh; overflow: hidden; }
@@ -3283,17 +3282,17 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 /* Only real bubbles: in the Story layout and group scenes the text sits straight on the page (no bubble), so it
    gets the page's grain only, never a second patch behind it. */
 html.tex-all .chat :is(.chat-head .ibtn, #actBtn, .msg.ai:not(.dir):not(.scene) .bubble, .msg.user:not(.scene) .bubble) {
-  background-image: var(--tex-ink); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply;
+  background-image: var(--tex-ink); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply, screen, screen;
 }
 html.tex-all .chat :is(.chat-who, #signBtn, .ck-chip, .act-tab, .chips button, .msg-tools button, .composer, #micBtn, #sendBtn, .nextbar, .tw-offer) {
-  background-image: var(--tex-chalk); background-size: var(--page-tex-size, 256px); background-blend-mode: screen;
+  background-image: var(--tex-chalk); background-size: var(--page-tex-size, 256px); background-blend-mode: screen, multiply;
 }
 html.tex-all.bub-dark .chat .msg.ai:not(.dir):not(.scene) .bubble,
 html.tex-all.me-dark .chat .msg.user:not(.scene) .bubble {
-  background-image: var(--tex-chalk); background-blend-mode: screen;
+  background-image: var(--tex-chalk); background-blend-mode: screen, multiply;
 }
-html.tex-all .act-card { background-image: var(--tex-ink); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply; }
+html.tex-all .act-card { background-image: var(--tex-ink); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply, screen, screen; }
 /* On a light page the pills are light too: the grain goes in dark ink there. */
-html.tex-all.page-light .chat :is(.chat-who, #signBtn, .ck-chip, .act-tab, .chips button, .msg-tools button, .composer, #micBtn, #sendBtn, .nextbar, .tw-offer) { background-image: var(--tex-ink); background-blend-mode: multiply; }
+html.tex-all.page-light .chat :is(.chat-who, #signBtn, .ck-chip, .act-tab, .chips button, .msg-tools button, .composer, #micBtn, #sendBtn, .nextbar, .tw-offer) { background-image: var(--tex-pill-lt); background-blend-mode: multiply, screen; }
 /* Light pages: the character's name in the header pill was white on a light pill. */
 html.page-light .chat .chat-who .who-n { color: var(--page-body, #262626); }
