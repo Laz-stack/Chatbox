@@ -5,6 +5,7 @@ import { dimSheet, dimSummary } from '../dim.js';
 import { readCardFile, exportAllCardsJson } from '../cards.js';
 import { startImport } from './import.js';
 import { textSummary } from '../textstyle.js';
+import { LENGTHS, lengthLevel } from '../prompt.js';
 import { esc, download, resizeImage } from '../util.js';
 import { avatarTile, avatarSVG, PRESETS, PRESET_KEYS } from '../avatar.js';
 import { sceneCount } from './scenes.js';
@@ -37,30 +38,57 @@ export async function importCardFiles(input) {
   }
 }
 
-const LENGTHS = { short: 'Short', normal: 'Normal', long: 'Long' };
 const styleSummary = () => {
   const rs = S.settings.replyStyle || {};
-  return `${LENGTHS[rs.length] || 'Normal'} length · ${rs.person === 'first' ? 'first person' : rs.person === 'third' ? 'third person' : 'point of view as written'}${rs.format === 'written' ? ' · formatting as written' : ''}`;
+  const lv = lengthLevel(rs) || 5;
+  return `Length ${lv}/10 (${LENGTHS[lv - 1][0].toLowerCase()}) · ${rs.person === 'first' ? 'first person' : rs.person === 'third' ? 'third person' : 'point of view as written'}${rs.format === 'written' ? ' · formatting as written' : ''}`;
 };
 // How characters write: length and point of view. "Normal" leaves it to your prompts.
 export function replyStyleSheet(onDone) {
-  const rs = { length: 'normal', person: 'written', format: 'asterisks', ...(S.settings.replyStyle || {}) };
+  const rs = { person: 'written', format: 'asterisks', ...(S.settings.replyStyle || {}) };
+  rs.level = lengthLevel(rs) || 5;
+  delete rs.length;
+  const lenText = (v) => `${LENGTHS[v - 1][0]} · about ${LENGTHS[v - 1][1]}–${LENGTHS[v - 1][2]} words`;
+  const pct = (v) => ((v - 1) / 9) * 100;
   const seg = (name, opts) =>
     `<div class="seg ${opts.length === 3 ? 'three' : 'two'}" role="group" aria-label="${name}">${opts
       .map(([k, b, sub]) => `<button type="button" class="press" data-${name}="${k}" aria-pressed="${rs[name] === k}"><b>${b}</b><span>${sub}</span></button>`)
       .join('')}</div>`;
   openSheet({
     label: 'Reply style',
-    html: `<h2 class="sheet-title">Reply style</h2><p class="sheet-p">Applies to every chat. Normal and As written leave it to your prompts and characters.</p>
-      <div class="field"><div class="flabel"><span>Length</span></div>${seg('length', [['short', 'Short', 'A few sentences'], ['normal', 'Normal', 'As prompted'], ['long', 'Long', 'Rich, detailed']])}</div>
+    html: `<h2 class="sheet-title">Reply style</h2><p class="sheet-p">Applies to every chat. As written leaves point of view and formatting to your prompts and characters.</p>
+      <div class="field rl"><div class="kr-lbl"><span>Length</span><b class="num" id="rlNum" aria-hidden="true">${rs.level}</b></div>
+        <div class="kr-rng"><button type="button" class="kr-end press" data-lstep="-1" aria-label="Shorter">−</button>
+          <span class="kr-track"><span class="kr-rail"><span class="kr-fill" id="rlFill" style="width:${pct(rs.level)}%"></span></span><span class="kr-ticks" aria-hidden="true">${'<i></i>'.repeat(10)}</span><input type="range" id="rlRange" min="1" max="10" step="1" value="${rs.level}" aria-label="Reply length, 1 short to 10 long" aria-valuetext="${rs.level}: ${lenText(rs.level)}"></span>
+          <button type="button" class="kr-end press" data-lstep="1" aria-label="Longer">+</button></div>
+        <div class="rl-marks" aria-hidden="true"><span style="left:0%">Short</span><span style="left:${pct(5)}%">Normal</span><span style="left:100%">Long</span></div>
+        <p class="rl-now" id="rlNow">${lenText(rs.level)}</p></div>
       <div class="field" style="margin-top:16px"><div class="flabel"><span>Point of view</span></div>${seg('person', [['written', 'As written', 'Follow the character'], ['third', 'Third', '“She smiles.”'], ['first', 'First', '“I smile.”']])}</div>
       <div class="field" style="margin-top:16px"><div class="flabel"><span>Formatting</span></div>${seg('format', [['asterisks', 'Asterisks', '*Actions*, “speech”'], ['written', 'As written', 'The model’s own style']])}</div>
       <p class="fhint" style="margin-top:10px">Carriage scenes always use a narrator, so point of view applies to one-on-one chats and turns.</p>`,
     onMount(sh) {
+      const rng = sh.querySelector('#rlRange');
+      const setLevel = (v) => {
+        v = Math.max(1, Math.min(10, v));
+        rs.level = v;
+        rng.value = v;
+        rng.setAttribute('aria-valuetext', `${v}: ${lenText(v)}`);
+        sh.querySelector('#rlNum').textContent = v;
+        sh.querySelector('#rlFill').style.width = `${pct(v)}%`;
+        sh.querySelector('#rlNow').textContent = lenText(v);
+        sh.querySelectorAll('[data-lstep]').forEach((b) => (b.disabled = (+b.dataset.lstep < 0 && v <= 1) || (+b.dataset.lstep > 0 && v >= 10)));
+        S.settings.replyStyle = { ...rs };
+        saveSettings();
+        onDone?.();
+      };
+      sh.querySelectorAll('[data-lstep]').forEach((b) => (b.disabled = (+b.dataset.lstep < 0 && rs.level <= 1) || (+b.dataset.lstep > 0 && rs.level >= 10)));
+      rng.addEventListener('input', () => setLevel(+rng.value));
       sh.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-length],[data-person],[data-format]');
+        const st = e.target.closest('[data-lstep]');
+        if (st) return setLevel(rs.level + +st.dataset.lstep);
+        const b = e.target.closest('[data-person],[data-format]');
         if (!b) return;
-        const key = b.dataset.length ? 'length' : b.dataset.person ? 'person' : 'format';
+        const key = b.dataset.person ? 'person' : 'format';
         rs[key] = b.dataset[key];
         sh.querySelectorAll(`[data-${key}]`).forEach((x) => x.setAttribute('aria-pressed', x === b));
         S.settings.replyStyle = { ...rs };
