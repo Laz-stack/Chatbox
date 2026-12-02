@@ -4017,6 +4017,7 @@ export async function chatView(id, focusId = null) {
           ${ix ? `<p class="info-lbl">${scene ? 'On board' : 'In this interchange'}</p><div class="aboard" id="aboard" role="group" aria-label="On board"></div>` : ''}
           <div class="info-list">
             ${linkRow(ix ? `#/interchange/${ix.id}` : `#/edit/${ch.id}`, 'card', ix ? (scene ? 'Edit carriage' : 'Edit interchange') : 'Edit character', ix ? 'Picture, cast, world and scene' : 'Sheet, picture and first message')}
+            ${!ix && ch.avatarImage ? `<button type="button" class="info-row press" id="viewPic"><span class="row-ic">${icon('image', 18)}</span><span class="row-tx"><span class="row-t">View picture</span><span class="row-s">The whole card picture</span></span></button>` : ''}
             ${linkRow('#/connections', 'link', esc(connText(c)), 'Connection · tap to switch')}
             ${linkRow(`#/final/${chat.id}`, 'layers', `${root.querySelector('#tokN').textContent} tokens`, 'Sent with the next reply · see the final prompt')}
             ${ix ? '' : linkRow(`#/memory/${chat.id}`, 'pin', `${nt} note${nt === 1 ? '' : 's'}`, 'Memory and pinned notes')}
@@ -4024,6 +4025,7 @@ export async function chatView(id, focusId = null) {
         onMount(s, close) {
           renderAboard();
           s.querySelectorAll('[data-close]').forEach((a) => a.addEventListener('click', () => close()));
+          s.querySelector('#viewPic')?.addEventListener('click', () => (close(), setTimeout(() => showFullPicture(ch.avatarImage, ch.name, root.querySelector('#whoBtn')), 280)));
           s.querySelector('#aboard')?.addEventListener('click', (e) => {
             const b = e.target.closest('[data-pass]');
             if (b) close(), passengerSheet(b.dataset.pass);
@@ -4031,7 +4033,19 @@ export async function chatView(id, focusId = null) {
         },
       });
     }
-    root.querySelector('#whoBtn').addEventListener('click', infoSheet);
+    // The picture window over the chat: tapping its picture shows it whole too.
+    root.querySelector('#winPic')?.addEventListener('click', (e) => {
+      const img = e.target.closest('img');
+      if (!img) return;
+      const src = !ix && ch.avatarImage && winPics().includes(ch.avatarImage) ? ch.avatarImage : img.getAttribute('src');
+      showFullPicture(src, ix ? ix.title || 'Picture' : ch.name, root.querySelector('#signBtn'));
+    });
+    // Tap the character's picture in the header: the whole card picture, uncropped. The name still
+    // opens the chat details.
+    root.querySelector('#whoBtn').addEventListener('click', (e) => {
+      if (!ix && ch.avatarImage && e.detail > 0 && e.target.closest('.bullet, .av-tile, img, svg')) return showFullPicture(ch.avatarImage, ch.name, e.currentTarget);
+      infoSheet();
+    });
     const setNotes = () => {
       root.querySelector('#noteN').textContent = chat.notes.length;
       root.querySelector('#noteWrap').hidden = !!ix || !chat.notes.length;
@@ -4053,6 +4067,21 @@ export async function chatView(id, focusId = null) {
       await saveChat(chat, false);
     });
 
+    function showFullPicture(src, name, back) {
+      const lb = document.createElement('div');
+      lb.className = 'lightbox card-lb';
+      lb.setAttribute('role', 'dialog');
+      lb.setAttribute('aria-modal', 'true');
+      lb.setAttribute('aria-label', `${name}: picture`);
+      lb.innerHTML = `<img src="${esc(src)}" alt="${esc(name)}"><div class="clb-bar"><b>${esc(name)}</b><button type="button" class="clb-x press" aria-label="Close picture">${icon('x', 18)}</button></div>`;
+      const shut = () => (lb.remove(), removeEventListener('keydown', key, true), removeEventListener('hashchange', shut), back?.focus?.({ preventScroll: true }));
+      const key = (k) => k.key === 'Escape' && (k.preventDefault(), shut());
+      lb.addEventListener('click', shut);
+      addEventListener('keydown', key, true);
+      addEventListener('hashchange', shut);
+      document.body.appendChild(lb);
+      lb.querySelector('.clb-x').focus({ preventScroll: true });
+    }
     log.addEventListener('click', (e) => {
       onChip(e);
       const pic = e.target.closest('.msg-img');

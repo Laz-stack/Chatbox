@@ -3342,3 +3342,11 @@ html.book-open { overflow: hidden; }
 .bv-x svg { width: 18px; height: 18px; }
 .hold-pill .hp-dn { display: inline-flex; margin-left: 2px; }
 .hold-pill .hp-dn svg { rotate: 90deg; width: 14px; height: 14px; }
+/* The character's whole card picture (tap the header avatar) */
+.lightbox.card-lb { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; padding: calc(16px + var(--safe-t, 0px)) 16px calc(16px + var(--safe-b, 0px)); }
+.card-lb img { max-width: 100%; max-height: calc(100% - 70px); object-fit: contain; border-radius: 18px; }
+.clb-bar { display: flex; align-items: center; gap: 12px; max-width: 100%; }
+.clb-bar b { min-width: 0; font: 800 16px/1.2 var(--font); color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clb-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--cream); color: var(--bg); }
+.clb-x:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.win-pic img { cursor: zoom-in; }
