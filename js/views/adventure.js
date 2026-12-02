@@ -63,7 +63,7 @@ export async function adventureView(id) {
     <p class="cr-read" id="adRead">${esc(advOn(chat) ? readLine(chat, S.settings, agoLong) : 'Adventure mode is off. Turn it on to keep track of quests and items.')}</p>
     ${sw()}
     <div id="adBoards">${boards()}</div>
-    <p class="fhint">A quest is a goal you were given or took on that lasts beyond one scene. A twist becomes a side quest only when it opens something lasting. Anything you edit stays the way you set it.</p>
+    <p class="fhint">A quest is a goal you were given or took on that lasts beyond one scene. A twist you're still in the middle of becomes a side quest until it's resolved; you can also add any twist yourself. Anything you edit stays the way you set it.</p>
   </div>`;
 
   return {
@@ -148,8 +148,9 @@ function catchUpSheet(chat, res, after) {
     html: `<h2 class="sheet-title">Caught up with the story</h2><p class="sheet-p">Where things stand now, read from the card and the story so far. Change anything, untick what you don’t want, then apply.</p>
       ${m ? `<p class="tx-lbl">Main quest${m.state !== 'open' ? ` · ${m.state === 'done' ? 'done' : 'failed'}` : ''}</p>
       <div class="field"><input class="input" id="cuT" maxlength="70" value="${esc(m.title)}" aria-label="Main quest" autocomplete="off"></div>
+      <div class="field" style="margin-top:8px"><div class="flabel"><label for="cuG">Goal</label></div><input class="input" id="cuG" maxlength="140" value="${esc(m.goal || '')}" placeholder="What finishing it looks like" autocomplete="off"></div>
       <div class="field" style="margin-top:8px"><div class="flabel"><label for="cuS">Steps reached, one per line (the last is now)</label></div><textarea class="input area" id="cuS" rows="4">${esc(m.steps.join('\n'))}</textarea></div>
-      ${m.next ? `<div class="field" style="margin-top:8px"><div class="flabel"><label for="cuN">Next stop</label></div><input class="input" id="cuN" maxlength="90" value="${esc(m.next)}" autocomplete="off"></div>` : ''}
+      <div class="field" style="margin-top:8px"><div class="flabel"><label for="cuN">Next to do</label></div><input class="input" id="cuN" maxlength="90" value="${esc(m.next || '')}" placeholder="The next thing to do" autocomplete="off"></div>
       ${m.why ? `<p class="mq-why">${esc(m.why)}</p>` : ''}
       ${chat.main?.title && chat.main.title !== m.title ? `<p class="fhint">Replaces “${esc(chat.main.title)}”.</p>` : ''}` : ''}
       ${side.length ? `<p class="tx-lbl">Side quests to add</p><div class="cu-list">${side.map((q, k) => tick('cs', k, q)).join('')}</div>` : ''}
@@ -171,7 +172,8 @@ function catchUpSheet(chat, res, after) {
           const next = s.querySelector('#cuN')?.value.trim() || '';
           const same = chat.main?.title && chat.main.title.toLowerCase() === title.toLowerCase();
           if (chat.main?.title && !same && chat.main.state && chat.main.state !== 'open') (chat.mainDone ||= []).push(chat.main);
-          chat.main = { id: same ? chat.main.id : uid(), title, steps: steps.map((t) => ({ text: t.slice(0, 90), at: Date.now() })), next: m.state === 'open' ? next : '', state: m.state, from: same ? chat.main.from : 'story', at: Date.now() };
+          const goal = s.querySelector('#cuG').value.trim().slice(0, 140);
+          chat.main = { id: same ? chat.main.id : uid(), title, goal, steps: steps.map((t) => ({ text: t.slice(0, 90), at: Date.now() })), next: m.state === 'open' ? next : '', state: m.state, from: same ? chat.main.from : 'story', at: Date.now() };
         }
         for (const q of side.filter((x) => x.on)) chat.quests.push({ id: uid(), title: q.title, note: q.note, state: q.state, at: Date.now(), ...(q.twist ? { twist: true } : {}) });
         for (const it of items.filter((x) => x.on)) chat.items.push({ id: uid(), name: it.name, qty: it.qty, note: it.note, at: Date.now() });
@@ -188,14 +190,16 @@ function catchUpSheet(chat, res, after) {
 // The main quest: its name, the steps reached (the last is where it stands), the next stop, its state.
 // With a proposal (read from the card): Keep it / Skip.
 function mainSheet(chat, m, after, { proposal } = {}) {
-  const d = m ? { ...m, steps: [...(m.steps || [])] } : { id: uid(), title: proposal?.title || '', steps: proposal?.step ? [{ text: proposal.step, at: Date.now() }] : [], next: '', state: 'open', from: proposal ? 'card' : 'you' };
+  const d = m ? { ...m, steps: [...(m.steps || [])] } : { id: uid(), title: proposal?.title || '', goal: proposal?.goal || '', steps: proposal?.step ? [{ text: proposal.step, at: Date.now() }] : [], next: proposal?.next || '', state: 'open', from: proposal ? 'card' : 'you' };
   openSheet({
     label: proposal ? 'Main quest from the card' : m ? 'Main quest' : 'New main quest',
     html: `<h2 class="sheet-title">${proposal ? 'Main quest from the card' : m ? 'Main quest' : 'New main quest'}</h2>
       ${proposal ? `<p class="sheet-p">Read from the card. Keep it, edit it, or skip it and let the story set one.</p>` : ''}
       <div class="field"><div class="flabel"><label for="mqT">Main quest</label></div><input class="input" id="mqT" maxlength="70" value="${esc(d.title)}" placeholder="e.g. Join the hero party" autocomplete="off"></div>
+      <div class="field" style="margin-top:12px"><div class="flabel"><label for="mqG">Goal</label></div><input class="input" id="mqG" maxlength="140" value="${esc(d.goal || '')}" placeholder="What finishing it looks like" autocomplete="off"></div>
       <div class="field" style="margin-top:12px"><div class="flabel"><label for="mqS">${proposal ? 'Where it starts' : 'Steps so far, one per line'}</label></div><textarea class="input area" id="mqS" rows="${proposal ? 2 : 4}" placeholder="The last line is where it stands now">${esc(d.steps.map((x) => x.text).join('\n'))}</textarea></div>
-      ${proposal ? (proposal.why ? `<p class="mq-why">From the card: “${esc(proposal.why)}”</p>` : '') : `<div class="field" style="margin-top:12px"><div class="flabel"><label for="mqN">Next stop</label></div><input class="input" id="mqN" maxlength="90" value="${esc(d.next || '')}" placeholder="Optional" autocomplete="off"></div>
+      <div class="field" style="margin-top:12px"><div class="flabel"><label for="mqN">Next to do</label></div><input class="input" id="mqN" maxlength="90" value="${esc(d.next || '')}" placeholder="The next thing to do" autocomplete="off"></div>
+      ${proposal ? (proposal.why ? `<p class="mq-why">From the card: “${esc(proposal.why)}”</p>` : '') : `
       <p class="tx-lbl">State</p><div class="ad-states" role="radiogroup" aria-label="State">${STATES.map(([k, l]) => `<button type="button" class="press" role="radio" aria-checked="${(d.state || 'open') === k}" data-st="${k}">${l}</button>`).join('')}</div>`}
       <div class="ad-acts">${proposal ? '<button type="button" class="btn-primary plate press" id="mqSkip"><span>Skip</span></button>' : m ? `<button type="button" class="btn-text danger press" id="mqDel">${icon('trash', 16)}Delete</button>` : '<span></span>'}<button type="button" class="btn-primary press" id="mqSave"><span>${proposal ? 'Keep it' : 'Save'}</span></button></div>`,
     onMount(s, close) {
@@ -210,8 +214,8 @@ function mainSheet(chat, m, after, { proposal } = {}) {
         if (!d.title) return s.querySelector('#mqT').focus();
         const lines = s.querySelector('#mqS').value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30);
         d.steps = lines.map((t) => d.steps.find((x) => x.text === t) || { text: t.slice(0, 90), at: Date.now() });
-        const nx = s.querySelector('#mqN');
-        if (nx) d.next = nx.value.trim().slice(0, 90);
+        d.next = s.querySelector('#mqN').value.trim().slice(0, 90);
+        d.goal = s.querySelector('#mqG').value.trim().slice(0, 140);
         d.at = Date.now();
         // A new main quest after a finished one: the finished one stays under Done.
         if (!m && chat.main?.title && chat.main.state && chat.main.state !== 'open') (chat.mainDone ||= []).push(chat.main);
@@ -234,14 +238,30 @@ function mainSheet(chat, m, after, { proposal } = {}) {
 
 function questSheet(chat, q, after) {
   const d = q ? { ...q } : { id: uid(), title: '', note: '', state: 'open' };
+  // New side quest: any twist from this chat can start it (newest first, not already a quest).
+  const twists = q ? [] : chat.messages.filter((m) => m.dir === 'twist' && m.twist?.title && !chat.quests.some((x) => x.twistMsg === m.id || x.title.toLowerCase() === String(m.twist.title).toLowerCase())).reverse().slice(0, 6);
   openSheet({
     label: q ? 'Edit side quest' : 'Add a side quest',
     html: `<h2 class="sheet-title">${q ? 'Side quest' : 'New side quest'}</h2>
-      <div class="field"><div class="flabel"><label for="adT">Goal</label></div><input class="input" id="adT" maxlength="70" value="${esc(d.title)}" placeholder="e.g. Get into the archive" autocomplete="off"></div>
+      ${twists.length ? `<p class="tx-lbl">From a twist</p><div class="ad-twl">${twists.map((m) => `<button type="button" class="ad-chip press" data-twm="${esc(m.id)}" aria-pressed="false">${esc(m.twist.title)}</button>`).join('')}</div>` : ''}
+      <div class="field"${twists.length ? ' style="margin-top:12px"' : ''}><div class="flabel"><label for="adT">Goal</label></div><input class="input" id="adT" maxlength="70" value="${esc(d.title)}" placeholder="e.g. Get into the archive" autocomplete="off"></div>
       <div class="field" style="margin-top:12px"><div class="flabel"><label for="adN">Where it stands</label></div><input class="input" id="adN" maxlength="140" value="${esc(d.note)}" placeholder="One short line" autocomplete="off"></div>
       <p class="tx-lbl">State</p><div class="ad-states" role="radiogroup" aria-label="State">${STATES.map(([k, l]) => `<button type="button" class="press" role="radio" aria-checked="${d.state === k}" data-st="${k}">${l}</button>`).join('')}</div>
       <div class="ad-acts">${q ? `<button type="button" class="btn-text danger press" id="adDel">${icon('trash', 16)}Delete</button>` : '<span></span>'}<button type="button" class="btn-primary press" id="adSave"><span>Save</span></button></div>`,
     onMount(s, close) {
+      s.querySelector('.ad-twl')?.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-twm]');
+        if (!b) return;
+        const m = twists.find((x) => x.id === b.dataset.twm);
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        s.querySelectorAll('[data-twm]').forEach((x) => x.setAttribute('aria-pressed', String(on && x === b)));
+        d.twist = on;
+        d.twistMsg = on ? m.id : undefined;
+        if (on) {
+          s.querySelector('#adT').value = String(m.twist.title).slice(0, 70);
+          s.querySelector('#adN').value = String(m.twist.text || '').slice(0, 140);
+        }
+      });
       s.querySelector('.ad-states').addEventListener('click', (e) => {
         const b = e.target.closest('[data-st]');
         if (!b) return;

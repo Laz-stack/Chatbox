@@ -1395,7 +1395,7 @@ export async function chatView(id, focusId = null) {
           out.people.set(p.id, o);
         }
         if (c.place) out.place.push({ text: c.place.name, created: !!c.place.created, fresh });
-        if (c.adv?.length) out.adv.push({ text: advRowText(c.adv), fresh });
+        if (c.adv?.length && advRowText(c.adv)) out.adv.push({ text: advRowText(c.adv), fresh });
         if (c.chapter && chapterById(c.chapter.id)) out.chapter.push({ id: c.chapter.id, text: chapterById(c.chapter.id).title, fresh });
         for (const f of c.facts || []) out.memory.push({ text: f.text, fresh });
         for (const st of c.stations || []) out.stations.push({ text: st, fresh });
@@ -1453,7 +1453,10 @@ export async function chatView(id, focusId = null) {
       if (k === 'twist') {
         const t = chat.twistOffer;
         const past = chat.messages.filter((m) => m.dir === 'twist' && m.twist).reverse();
-        const hist = past.length ? `<div class="act-k act-hk">HISTORY · ${past.length}</div>${past.map((m) => `<div class="act-r"><span><b class="act-n">${esc(m.twist.title)}</b></span><small>${esc(m.twist.text)}</small><small>${esc(ago(m.at))}</small></div>`).join('')}` : '';
+        // With Adventure mode on, any twist can be kept as a side quest by hand.
+        const isQuest = (m) => (chat.quests || []).some((q) => q.twistMsg === m.id || q.title.toLowerCase() === String(m.twist.title).toLowerCase());
+        const keep = (m) => (advOn(chat) ? (isQuest(m) ? '<small class="tw-q">In side quests</small>' : `<button type="button" class="press tw-addq" data-twq="${esc(m.id)}">+ Side quest</button>`) : '');
+        const hist = past.length ? `<div class="act-k act-hk">HISTORY · ${past.length}</div>${past.map((m) => `<div class="act-r"><span><b class="act-n">${esc(m.twist.title)}</b></span><small>${esc(m.twist.text)}</small><small>${esc(ago(m.at))}</small>${keep(m)}</div>`).join('')}` : '';
         const head = t ? `<div class="act-k">WAITING</div><b>${esc(t.title)}</b><p>${esc(t.text)}</p><div class="tw-btns"><button type="button" class="press tw-p" data-tw="go">Let it happen</button><button type="button" class="press" data-tw="dodge">Dodge</button></div>` : `<div class="act-k">TWIST</div><b>Nothing waiting</b><button type="button" class="act-go press" data-twopen>Pick a twist</button>`;
         return head + hist;
       }
@@ -1548,6 +1551,20 @@ export async function chatView(id, focusId = null) {
     root.querySelector('#actTab')?.addEventListener('click', () => (actOpen ? closeAct() : openAct()));
     root.querySelector('#actDim')?.addEventListener('click', closeAct);
     root.querySelector('#actCard')?.addEventListener('click', (e) => {
+      const tq = e.target.closest('[data-twq]');
+      if (tq) {
+        // A twist kept as a side quest by hand.
+        const m = chat.messages.find((x) => x.id === tq.dataset.twq);
+        if (!m?.twist) return;
+        (chat.quests ||= []).push({ id: uid(), title: String(m.twist.title).slice(0, 70), note: String(m.twist.text || '').slice(0, 140), state: 'open', twist: true, twistMsg: m.id, set: true, at: Date.now() });
+        saveChat(chat, false);
+        const small = document.createElement('small');
+        small.className = 'tw-q';
+        small.textContent = 'In side quests';
+        tq.replaceWith(small);
+        toast('Added to side quests');
+        return;
+      }
       const b = e.target.closest('[data-tw]');
       if (b && chat.twistOffer) {
         const t = chat.twistOffer;
