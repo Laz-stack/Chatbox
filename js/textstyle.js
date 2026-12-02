@@ -130,7 +130,13 @@ export const PAGES = {
 };
 // Paper textures, drawn by the browser (no picture files) and tiled behind the text; strength 0–5.
 // On dark pages the same paper is drawn in light ink (inverted), so it shows instead of vanishing.
-const svgTile = (inner, op, w = 256, light = false) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}'>${light ? "<filter id='inv'><feColorMatrix values='-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0'/></filter>" : ''}<g opacity='${op}'${light ? " filter='url(#inv)'" : ''}>${inner}</g></svg>`)}")`;
+const svgTile = (inner, op, w = 256, light = false) => {
+  // Over 1, the same paper is layered: whole copies at full strength plus one at the rest.
+  const k = Math.max(0, +op);
+  const layers = [...Array(Math.floor(k)).fill(1), k % 1].filter((x) => x > 0.005).slice(0, 3);
+  const g = layers.map((o) => `<g opacity='${o.toFixed(2)}'${light ? " filter='url(#inv)'" : ''}>${inner}</g>`).join('');
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}'>${light ? "<filter id='inv'><feColorMatrix values='-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0'/></filter>" : ''}${g}</svg>`)}")`;
+};
 const noise = (id, f, oct, a, col = '.42 .35 .27', extra = '') => { const [r, g, b] = col.split(' '); return `<filter id='${id}' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${oct}' stitchTiles='stitch' ${extra}/><feColorMatrix values='0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 0 0 ${a} 0'/></filter><rect width='100%' height='100%' filter='url(#${id})'/>`; };
 const tooth = (id, f, oct, scale, a = 1) => `<filter id='${id}' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${oct}' stitchTiles='stitch' result='n'/><feDiffuseLighting in='n' lighting-color='#fff' surfaceScale='${scale}' result='l'><feDistantLight azimuth='225' elevation='55'/></feDiffuseLighting><feColorMatrix in='l' values='0 0 0 0 .36  0 0 0 0 .31  0 0 0 0 .25  -1.1 0 0 0 1.04'/><feComponentTransfer><feFuncA type='linear' slope='${a}'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(#${id})'/>`;
 const flecks = (id, f, seed, a) => `<filter id='${id}' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='2' seed='${seed}' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .28  0 0 0 0 .22  0 0 0 0 .17  0 0 0 ${a} ${-(a * 0.7).toFixed(2)}'/></filter><rect width='100%' height='100%' filter='url(#${id})'/>`;
@@ -144,7 +150,8 @@ export const TEXTURES = {
   recycled: { label: 'Recycled', note: 'Grey flecks and fibres', svg: () => noise('g', '.7', 2, '.3') + noise('f', '.006 .14', 3, '.28', '.4 .34 .28', "seed='7'") + flecks('k', '.3', 5, 7.5) + flecks('k2', '.5', 11, 9) },
   parch: { label: 'Parchment', note: 'Mottled, darker at the edges', size: 512, vig: true, svg: () => noise('m', '.012', 4, '.55', '.5 .38 .22') + noise('g', '.8', 2, '.25') + noise('f', '.005 .1', 2, '.16', '.45 .35 .25', "seed='9'") },
 };
-export const TEX_STRENGTH = [0, 0.3, 0.45, 0.6, 0.78, 0.95];
+// 0–10. Up to 5 as before; past full opacity the paper is drawn over itself (1.25 = once + a quarter).
+export const TEX_STRENGTH = [0, 0.3, 0.45, 0.6, 0.78, 0.95, 1.12, 1.3, 1.5, 1.75, 2];
 // Blend a colour toward the page, so text on a softer page is softer too.
 const mixHex = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * k + parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('');
 
@@ -157,7 +164,7 @@ export function textPrefs() {
   t.bold = num(t.bold, 0, 5, 0);
   delete t.weight;
   t.lh = num(t.lh, 1, 5, 3);
-  t.str = num(t.str, 0, 5, 2);
+  t.str = num(t.str, 0, 10, 2);
   if (!TEXTURES[t.tex]) t.tex = 'none';
   t.mk = Object.fromEntries(Object.entries(DEFAULT_MK).map(([k, d]) => {
     const v = { ...d, ...(t.mk?.[k] || {}) };

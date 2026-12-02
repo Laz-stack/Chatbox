@@ -19,7 +19,7 @@ async function setPref(k, v) {
 }
 
 // ---------- controls ----------
-const RANGES = { size: [1, 14, 'Text size'], bold: [0, 5, 'Boldness'], lh: [1, 5, 'Line spacing'], str: [0, 5, 'Texture strength'] };
+const RANGES = { size: [1, 14, 'Text size'], bold: [0, 5, 'Boldness'], lh: [1, 5, 'Line spacing'], str: [0, 10, 'Texture strength'] };
 const spoken = (k, v) => (k === 'size' ? `${v}, ${SIZE_STEPS[v - 1]} pixels` : String(v));
 // A slider with tick marks, and − / + for exact single steps.
 function range(t, k, ends = ['−', '+'], marks = null) {
@@ -101,7 +101,7 @@ function pageTab(t) {
     `<div class="kr-tex" role="radiogroup" aria-label="Paper texture">${Object.entries(TEXTURES)
       .map(([k, x]) => `<button type="button" class="press" role="radio" aria-checked="${t.tex === k}" data-set="tex:${k}"><span class="kr-texsw" data-sw="${k}" aria-hidden="true" style="--c:${PAGES[cur].pg}"></span>${esc(x.label)}</button>`)
       .join('')}</div>` +
-    (t.tex !== 'none' ? range(t, 'str', ['−', '+'], [0, 5]) + tog('texAll', 'On the whole screen', 'The paper grain also goes inside the bubbles, the header, the chips and the message box, under the text. Off: only the page behind them.', t.texAll !== false) : '')
+    (t.tex !== 'none' ? range(t, 'str', ['−', '+'], [0, 5, 10]) + tog('texAll', 'On the whole screen', 'The paper grain also goes inside the bubbles, the header, the chips and the message box, under the text. Off: only the page behind them.', t.texAll !== false) : '')
   );
 }
 // Owner pick v48: your own calm colour per character, for names in the text and speech tags.
