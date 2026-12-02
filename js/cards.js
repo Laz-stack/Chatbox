@@ -102,6 +102,7 @@ export function cardToCharacter(json, avatarImage = null) {
     preset: ext.preset || ch.preset,
     scene: ext.scene || ch.scene,
     avatarImage,
+    cardPage: String(d.creator_notes || '').slice(0, 300000),
   }, ch.line.color);
 }
 
@@ -116,7 +117,7 @@ export function characterToCard(ch) {
       scenario: '',
       first_mes: ch.firstMessage,
       mes_example: '',
-      creator_notes: ch.tagline || '',
+      creator_notes: ch.cardPage || ch.tagline || '',
       system_prompt: '',
       post_history_instructions: '',
       alternate_greetings: [],

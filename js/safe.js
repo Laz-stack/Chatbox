@@ -38,6 +38,8 @@ export function cleanCharacter(c, fallbackColor = '#2EAA67') {
   if (c.preset != null && !KEY.test(String(c.preset))) c.preset = 'mika';
   if (c.scene != null && !KEY.test(String(c.scene))) c.scene = 'cafe';
   if ('avatarImage' in c) c.avatarImage = cleanImg(c.avatarImage);
+  // The card page is someone else's HTML: kept as text, cleaned every time it's shown (cardpage.js).
+  if ('cardPage' in c) c.cardPage = str(c.cardPage, 300000);
   if ('bgPic' in c) c.bgPic = cleanImg(c.bgPic);
   if ('cast' in c) c.cast = Array.isArray(c.cast) ? c.cast.filter((m) => m && okId(m.id) && String(m.name || '').trim()).map((m) => ({ id: m.id, name: String(m.name).slice(0, 60), color: safeColor(m.color, '#2EAA67'), about: String(m.about || '').slice(0, 6000), lookTags: String(m.lookTags || '').slice(0, 600) })) : [];
   return c;
@@ -54,6 +56,7 @@ export function cleanInterchange(x) {
   if (!x || typeof x !== 'object') return x;
   x.members = Array.isArray(x.members) ? x.members.filter(okId) : [];
   for (const k of ['picture', 'cover']) if (k in x) x[k] = cleanImg(x[k]);
+  if ('cardPage' in x) x.cardPage = str(x.cardPage, 300000);
   return x;
 }
 export function cleanLore(e) {

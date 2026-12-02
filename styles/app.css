@@ -3350,3 +3350,29 @@ html.book-open { overflow: hidden; }
 .clb-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--cream); color: var(--bg); }
 .clb-x:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .win-pic img { cursor: zoom-in; }
+
+/* The card page: the creator's own write-up, full screen */
+.ed-page { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 0 20px; color: var(--white); text-align: left; }
+.card-page { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; background: var(--black); animation: fadeIn .2s ease-out both; }
+.cp-top { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(12px + var(--safe-t, 0px)) 14px 10px; }
+.cp-top b { flex: 1; min-width: 0; font: 800 16px/1.2 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-x, .cp-b { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.cp-x { background: var(--cream); color: var(--bg); }
+.cp-b { background: var(--plate); color: var(--cream); }
+.cp-x:focus-visible, .cp-b:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.cp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px calc(40px + var(--safe-b, 0px)); }
+.cp-body { max-width: 680px; margin: 0 auto; font: 400 15.5px/1.6 var(--font); color: var(--soft); overflow-wrap: anywhere; }
+.cp-hero { display: block; max-width: 100%; max-height: 60dvh; margin: 6px auto 0; border-radius: 18px; }
+.cp-name { margin: 18px 0 16px; font: 800 24px/1.15 var(--font); color: var(--white); letter-spacing: -.01em; }
+.cp-body :is(h1, h2, h3, h4, h5, h6) { margin: 1.4em 0 .5em; font-family: var(--font); line-height: 1.2; color: var(--white); }
+.cp-body h1 { font-size: 22px; } .cp-body h2 { font-size: 20px; } .cp-body h3 { font-size: 18px; }
+.cp-body p { margin: 0 0 .9em; }
+.cp-body img { max-width: 100%; height: auto; border-radius: 14px; }
+.cp-body a { color: #9cc3ff; }
+.cp-body hr { border: 0; border-top: 1px solid var(--plate2); margin: 22px 0; }
+.cp-body :is(ul, ol) { padding-left: 1.3em; }
+.cp-body table { border-collapse: collapse; max-width: 100%; display: block; overflow-x: auto; }
+.cp-body :is(td, th) { border: 1px solid var(--plate2); padding: 6px 8px; }
+.cp-body blockquote { margin: 0 0 1em; padding-left: 12px; border-left: 3px solid var(--plate2); }
+.cp-body pre { white-space: pre-wrap; }
+.cp-body a:not([href]) { color: inherit; text-decoration: none; }
