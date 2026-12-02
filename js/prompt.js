@@ -13,18 +13,18 @@ import { PROVIDERS } from './providers.js';
 import { compileSheet } from './blueprint.js';
 
 // Reply length (Depot › Reply style): Short, Normal (as prompted), Long, or the slider, 1 to 10.
-// Each slider level: a name, a word range and a shape. 10 is a full chapter, up to 5000 words.
+// Each slider level: a name, a word range and a shape. 10 is a full chapter, up to 3000 words.
 export const LENGTHS = [
   ['Very short', 20, 40, 'one or two sentences'],
   ['Short', 40, 80, 'two to four sentences'],
   ['Brief', 80, 150, 'one or two paragraphs'],
   ['Medium', 150, 250, 'two or three paragraphs'],
   ['Normal', 250, 400, 'three to five paragraphs'],
-  ['Full', 400, 650, 'five to eight paragraphs'],
-  ['Long', 650, 1000, 'a long scene of eight to twelve paragraphs'],
-  ['Very long', 1000, 1700, 'a long scene of many paragraphs'],
-  ['Chapter', 1700, 3000, 'a chapter-length scene'],
-  ['Epic', 3000, 5000, 'a full chapter'],
+  ['Full', 400, 600, 'five to seven paragraphs'],
+  ['Long', 600, 900, 'a long scene of seven to ten paragraphs'],
+  ['Very long', 900, 1400, 'a long scene of many paragraphs'],
+  ['Chapter', 1400, 2000, 'a chapter-length scene'],
+  ['Epic', 2000, 3000, 'a full chapter'],
 ];
 const MODES = ['short', 'normal', 'long', 'custom'];
 // The length choice in use. Settings saved by the earlier slider-only version carry over.
