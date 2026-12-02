@@ -193,7 +193,10 @@ function loadFont(key) {
 }
 
 // Crisp specks: small alphas fade out, strong ones stay (see svgTile).
-const SHARP = 4;
+// Owner: "it gets too annoying and too bright quickly". Softer specks, a gentler climb, and on dark
+// pages mostly dark pits with only a few light flecks (light specks on dark read as bright sparkle).
+const SHARP = 2.5;
+const G = { chalk: 0.3, inkDk: 1.1, ink: 1.1, chalkLt: 0.3, pillChalk: 0.1, pillInk: 0.6, curve: 0.5 };
 let grainKey = '';
 const GRAIN_COMP = new Map();
 // How much a tile brightens near-black (screen) or darkens cream (multiply), read from its pixels.
@@ -220,6 +223,8 @@ async function tileMeans(url) {
 // The grey to take away on a dark surface (by 'difference') or give back on a light one (by 'screen'),
 // for a surface of luminance b (0–255). m: the tiles' measured means.
 const compDark = (m, b) => Math.round(Math.max(0, Math.min(60, 1.3 * ((255 - b) * m.chalk - b * m.inkHalf))));
+// (When dark pits outweigh light flecks the surface would go darker: given back by compLift.)
+const compLift = (m, b) => Math.round(Math.max(0, Math.min(40, 1.1 * (b * m.inkHalf - (255 - b) * m.chalk))));
 const compLight = (m, b) => Math.round(Math.max(0, Math.min(255, ((b * m.ink - (255 - b) * m.chalkHalf) * 255 * 1.05) / Math.max(8, 255 - b))));
 async function grainMeans(chalk, inkHalf, ink, chalkHalf) {
   const [c, ih, i, ch] = await Promise.all([chalk, inkHalf, ink, chalkHalf].map(tileMeans));
@@ -282,26 +287,26 @@ export function applyText(t = textPrefs()) {
   const on = !!(tx?.svg && t.str > 0);
   const all = on && t.texAll !== false;
   if (on) {
-    const k = TEX_STRENGTH[t.str];
+    const k = TEX_STRENGTH[t.str] * G.curve;
     const w = tx.size || 256;
     const svg = tx.svg();
-    const chalk = svgTile(svg, k * 0.75, w, true, SHARP);
-    const chalkHalf = svgTile(svg, k * 0.4, w, true, SHARP, true);
-    const ink = svgTile(svg, k * 1.5, w, false, SHARP);
-    const inkHalf = svgTile(svg, k * 0.75, w, false, SHARP, true);
+    const chalk = svgTile(svg, k * G.chalk, w, true, SHARP);
+    const chalkHalf = svgTile(svg, k * G.chalkLt, w, true, SHARP, true);
+    const ink = svgTile(svg, k * G.ink, w, false, SHARP);
+    const inkHalf = svgTile(svg, k * G.inkDk, w, false, SHARP, true);
     // Pills are see-through: a solid correction layer would fill them in and extra opposite ink can't
     // reach what shows through, so they get a lighter grain (it shifts them less).
-    const chalkPill = svgTile(svg, k * 0.4, w, true, SHARP);
-    const inkPill = svgTile(svg, k * 0.75, w, false, SHARP);
+    const chalkPill = svgTile(svg, k * G.pillChalk, w, true, SHARP);
+    const inkPill = svgTile(svg, k * G.pillInk, w, false, SHARP);
     const key = `${t.tex}:${t.str}`;
     const grey = (v) => `linear-gradient(rgb(${v} ${v} ${v}), rgb(${v} ${v} ${v}))`;
     const pageLum = lumOf(page.pg || '#0A0A0A');
     const set = (m) => {
       if (grainKey !== key) return;
-      const dk = (b) => `${chalk}, ${inkHalf}, ${grey(m ? compDark(m, b) : 0)}`;
+      const dk = (b) => `${chalk}, ${inkHalf}, ${grey(m ? compDark(m, b) : 0)}, ${grey(m ? compLift(m, b) : 0)}`;
       const lt = (b) => `${ink}, ${chalkHalf}, ${grey(m ? compLight(m, b) : 0)}`;
       r.setProperty('--page-tex', page.light ? lt(pageLum) : dk(pageLum));
-      r.setProperty('--page-blend', page.light ? 'multiply, screen, screen' : 'screen, multiply, difference');
+      r.setProperty('--page-blend', page.light ? 'multiply, screen, screen' : 'screen, multiply, difference, screen');
       r.setProperty('--tex-ink', lt(236)); // cream bubbles and buttons
       r.setProperty('--tex-pill-lt', `${inkPill}, ${chalkHalf}`); // the pills on a light page
       r.setProperty('--tex-chalk', `${chalkPill}, ${inkHalf}`); // the dark pills, chips and message box
