@@ -148,7 +148,7 @@ export const TEX_STRENGTH = [0, 0.3, 0.45, 0.6, 0.78, 0.95];
 // Blend a colour toward the page, so text on a softer page is softer too.
 const mixHex = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * k + parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('');
 
-export const DEFAULT_TEXT = { mk: DEFAULT_MK, autoMark: true, tex: 'none', str: 2, upright: false, lh: 3, bold: 0, page: 'original', choices: true, names: true, tags: true, bars: true, marker: true, side: 'normal', size: 3, font: 'archivo', dialogue: 'white', narration: 'soft', bubble: 'cream', me: 'yellow', layout: 'bubbles', width: 'wide', align: 'left', track: 'normal', para: 'normal' };
+export const DEFAULT_TEXT = { mk: DEFAULT_MK, autoMark: true, tex: 'none', str: 2, texAll: true, upright: false, lh: 3, bold: 0, page: 'original', choices: true, names: true, tags: true, bars: true, marker: true, side: 'normal', size: 3, font: 'archivo', dialogue: 'white', narration: 'soft', bubble: 'cream', me: 'yellow', layout: 'bubbles', width: 'wide', align: 'left', track: 'normal', para: 'normal' };
 export function textPrefs() {
   const t = { ...DEFAULT_TEXT, ...(S.settings.text || {}) };
   // Older settings used words; they become the nearest numbers.
@@ -229,6 +229,14 @@ export function applyText(t = textPrefs()) {
     r.setProperty('--page-tex-size', `${tx.size || 256}px`);
     r.setProperty('--page-vig', tx.vig ? `inset 0 0 90px rgba(90, 60, 25, ${(0.06 * t.str * (page.light ? 1 : 0.6)).toFixed(2)})` : 'none');
   } else ['--page-tex', '--page-tex-size', '--page-vig'].forEach((v) => r.removeProperty(v));
+  // Owner pick (grain A): the same paper inside every surface of the chat, under the text. Dark ink
+  // on light surfaces (bubbles, cream buttons), light ink at about a third on dark ones (pills, box).
+  const all = !!(tx?.svg && t.str > 0 && t.texAll !== false);
+  if (all) {
+    r.setProperty('--tex-ink', svgTile(tx.svg(), (TEX_STRENGTH[t.str] * 0.85).toFixed(2), tx.size || 256));
+    r.setProperty('--tex-chalk', svgTile(tx.svg(), (TEX_STRENGTH[t.str] * 0.35).toFixed(2), tx.size || 256, true));
+  } else ['--tex-ink', '--tex-chalk'].forEach((v) => r.removeProperty(v));
+  document.documentElement.classList.toggle('tex-all', all);
   // Place marker looks: a class per look that's on, and its colour (darker on light pages) and strength.
   for (const [k, m] of Object.entries(t.mk)) {
     root.toggle('mk-' + k, m.on);
