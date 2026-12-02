@@ -25,9 +25,10 @@ export const LENGTHS = [
   ['Very long', 360, 450, 'four or five paragraphs'],
   ['Longest', 450, 600, 'five or six paragraphs'],
 ];
-// The level in use: the slider's, or the old Short/Normal/Long choice. 'none' means no length rule.
+// The level in use: the slider's, or the old Short/Normal/Long choice. 0 (Off) means no length rule:
+// the length is left to your prompts and characters.
 export function lengthLevel(rs = {}) {
-  if (rs.length === 'none') return 0;
+  if (rs.length === 'none' || rs.level === 0) return 0;
   const v = Math.round(+rs.level);
   if (v >= 1 && v <= 10) return v;
   return { short: 2, normal: 5, long: 8 }[rs.length] || 5;
