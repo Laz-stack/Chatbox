@@ -235,6 +235,50 @@ export async function readMainQuest({ cardText, you, conn, signal }) {
   return { title: str(o.title).slice(0, 70), step: str(o.step).slice(0, 90), why: str(o.why).slice(0, 200) };
 }
 
+// ---------- catching up with a story already under way ----------
+// Reads the card AND the story so far (memory, stations, chapters, twists, recent messages) to say
+// where the main quest really stands now, plus side quests (lasting twists included) and items.
+// Returns { main: {title, steps[], next, state} | null, side: [{title, note, state, twist}], items: [{name, qty, note}] }.
+export async function catchUp({ chat, cardText, cast, persona, conn, signal }) {
+  const you = persona?.name?.trim() || 'the user';
+  if (isDemo(conn))
+    return { main: { title: 'Get to know each other', steps: ['First meeting', 'Talking over coffee'], next: '', state: 'open', why: 'Demo catch-up.' }, side: [], items: [] };
+  const msgs = (chat.messages || []).filter((m) => !m.error);
+  const lines = [];
+  for (const m of msgs.slice(-40)) {
+    if (m.dir === 'twist' && m.twist?.title) lines.push(`(twist) ${m.twist.title}: ${str(m.twist.text).slice(0, 300)}`);
+    else if (!m.dir) lines.push(`${m.role === 'user' ? you : cast.find((p) => p.id === m.speaker)?.name || cast[0]?.name || 'Narrator'}: ${named(textOf(m), cast[0], you, persona).replace(/\s+/g, ' ').slice(0, 600)}`);
+  }
+  const brief = {
+    user: you,
+    card: String(cardText || '').slice(0, 4000),
+    story_so_far: str(chat.summary?.text).slice(0, 4000),
+    turning_points: (chat.route || []).slice(-20).map((x) => `${x.title}${x.line ? ': ' + x.line : ''}`),
+    chapters: (chat.chapters || []).map((c) => c.title),
+    remembered: (chat.facts || []).slice(-20).map((f) => f.text),
+    twists_so_far: msgs.filter((m) => m.dir === 'twist' && m.twist?.title).slice(-10).map((m) => `${m.twist.title}: ${str(m.twist.text).slice(0, 200)}`),
+    main_quest_now: chat.main?.title ? { title: chat.main.title, steps: (chat.main.steps || []).map((x) => x.text), state: chat.main.state || 'open' } : 'none',
+    side_quests_now: (chat.quests || []).map((q) => `${q.title} (${q.state})`),
+    carrying_now: (chat.items || []).map((i) => i.name),
+    recent_messages: lines.join('\n\n').slice(-14000),
+  };
+  const ask =
+    `This story is already under way. Work out where its quests stand NOW, from the story, not from where the card begins.\n` +
+    `main: the overarching goal for ${you}'s story. Start from the card's goal, then check the story: if that goal has already been reached (for example the card says ${you} interviews to join a party and the story shows ${you} already joined), the main quest is the bigger goal the story is pursuing now, with the reached goal as its first step. ` +
+    `steps: the milestones already reached, oldest first, 2 to 8 of them, each 4 to 10 words (only real milestones). The last one is where it stands now. next: the next milestone if the story makes it obvious, else "". state: "open", or "done"/"failed" only if the whole story's goal is finished.\n` +
+    `side: real side quests still going or finished in the story: goals given to ${you} or taken on that outlast a scene. A twist counts only if it opened a thread that is still going or was a real goal (twist true); a fight or surprise that ended right there does not. Leave out anything already in side_quests_now. Never chores or moment-to-moment actions.\n` +
+    `items: things ${you} has now that could matter later, not already in carrying_now.\n` +
+    `Return {"main":{"title":"3 to 7 words","steps":["..."],"next":"","state":"open","why":"under 20 words: what in the story shows where it stands"},"side":[{"title":"3 to 7 words","note":"one short line","state":"open","twist":false}],"items":[{"name":"1 to 3 words","qty":1,"note":""}]}. Use {"main":null} if there is no overarching goal.`;
+  const text = await helperComplete(conn, 'catchup', { system: 'You keep continuity notes for an ongoing roleplay story. Reply with ONE JSON object and nothing else. Every character is an adult.', messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: 1400, temperature: 0.3, signal });
+  const o = extractJson(text) || {};
+  const mm = o.main && str(o.main.title) ? o.main : null;
+  return {
+    main: mm ? { title: str(mm.title).slice(0, 70), steps: (Array.isArray(mm.steps) ? mm.steps : []).map((x) => str(x).slice(0, 90)).filter(Boolean).slice(0, 12), next: str(mm.next).slice(0, 90), state: ['open', 'done', 'failed'].includes(mm.state) ? mm.state : 'open', why: str(mm.why).slice(0, 160) } : null,
+    side: (Array.isArray(o.side) ? o.side : []).map((q) => ({ title: str(q.title).slice(0, 70), note: str(q.note).slice(0, 140), state: ['open', 'done', 'failed'].includes(q.state) ? q.state : 'open', twist: q.twist === true })).filter((q) => q.title && !(chat.quests || []).some((x) => norm(x.title) === norm(q.title))).slice(0, 8),
+    items: (Array.isArray(o.items) ? o.items : []).map((it) => ({ name: str(it.name).slice(0, 40), qty: Math.max(1, Math.round(Number(it.qty) || 1)), note: str(it.note).slice(0, 80) })).filter((it) => it.name && !(chat.items || []).some((x) => norm(x.name) === norm(it.name))).slice(0, 10),
+  };
+}
+
 // ---------- the quest line (drawer card and Quests page) ----------
 const hexRgb = (h) => {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim());
