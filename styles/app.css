@@ -3280,14 +3280,16 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 
 /* Owner pick (grain A): the paper grain inside every surface of the chat, under the text. Dark ink
    on light surfaces, light ink on dark ones; it scrolls with each surface and never covers pictures. */
-html.tex-all .chat :is(.chat-head .ibtn, #actBtn, .msg.ai:not(.dir) .bubble, .msg.scene.ai .bubble, .msg.user .bubble, .msg.scene.mine .bubble) {
+/* Only real bubbles: in the Story layout and group scenes the text sits straight on the page (no bubble), so it
+   gets the page's grain only, never a second patch behind it. */
+html.tex-all .chat :is(.chat-head .ibtn, #actBtn, .msg.ai:not(.dir):not(.scene) .bubble, .msg.user:not(.scene) .bubble) {
   background-image: var(--tex-ink); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply;
 }
 html.tex-all .chat :is(.chat-who, #signBtn, .ck-chip, .act-tab, .chips button, .msg-tools button, .composer, #micBtn, #sendBtn, .nextbar, .tw-offer) {
   background-image: var(--tex-chalk); background-size: var(--page-tex-size, 256px); background-blend-mode: screen;
 }
-html.tex-all.bub-dark .chat :is(.msg.ai:not(.dir) .bubble, .msg.scene.ai .bubble),
-html.tex-all.me-dark .chat :is(.msg.user .bubble, .msg.scene.mine .bubble) {
+html.tex-all.bub-dark .chat .msg.ai:not(.dir):not(.scene) .bubble,
+html.tex-all.me-dark .chat .msg.user:not(.scene) .bubble {
   background-image: var(--tex-chalk); background-blend-mode: screen;
 }
 html.tex-all .act-card { background-image: var(--tex-ink); background-size: var(--page-tex-size, 256px); background-blend-mode: multiply; }
