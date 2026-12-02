@@ -1,11 +1,23 @@
-// ⋯ › Adventure: the Adventure mode switch for this chat, and its Quests and You carry boards.
-import { S, getChat, saveChat, character, interchange, isInterchangeId } from '../store.js';
+// ⋯ › Adventure: the Adventure mode switches for this chat, the main quest (a route line that opens
+// to its steps), side quests, what you carry, and everything finished under Done.
+import { S, getChat, saveChat, character, interchange, isInterchangeId, connectionFor, personaFor } from '../store.js';
 import { readLine } from '../chronicle.js';
-import { advOn } from '../adventure.js';
+import { advOn, questLineHTML, mainOpen, readMainQuest } from '../adventure.js';
+import { compileSheet } from '../blueprint.js';
 import { esc, uid, agoLong } from '../util.js';
-import { topbar, icon, toggleRow, bindSwitch, openSheet, confirmSheet } from '../ui.js';
+import { topbar, icon, toggleRow, bindSwitch, openSheet, confirmSheet, toast, clearToasts } from '../ui.js';
 
 const STATES = [['open', 'Open'], ['done', 'Done'], ['failed', 'Failed']];
+
+// What the card says, for reading a main quest out of it.
+function cardOf(chat) {
+  if (isInterchangeId(chat.characterId)) {
+    const ix = interchange(chat.characterId);
+    return { text: [ix?.world, ix?.scene, ...(ix?.people || []).map((p) => `${p.name}: ${p.tagline || ''}`)].filter(Boolean).join('\n\n'), who: ix?.people?.[0], color: '#ECECEC' };
+  }
+  const ch = character(chat.characterId);
+  return { text: [ch?.tagline, ch?.scenario, ch ? compileSheet(ch) : '', ch?.firstMessage].filter((x) => String(x || '').trim()).join('\n\n'), who: ch, color: ch?.line?.color || '#ECECEC' };
+}
 
 export async function adventureView(id) {
   const chat = await getChat(id);
@@ -13,28 +25,40 @@ export async function adventureView(id) {
   const title = isInterchangeId(chat.characterId) ? interchange(chat.characterId)?.title : character(chat.characterId)?.name;
   chat.quests ||= [];
   chat.items ||= [];
+  const card = cardOf(chat);
+  const you = personaFor(chat)?.name?.trim() || 'you';
 
-  const qRow = (q) => `<button type="button" class="ad-r press${q.state !== 'open' ? ' closed' : ''}" data-q="${esc(q.id)}"><span class="ad-t"><b>${esc(q.title)}</b>${q.note ? `<small>${esc(q.note)}</small>` : ''}</span>${q.state !== 'open' ? `<span class="ad-s">${q.state === 'done' ? 'Done' : 'Failed'}</span>` : ''}</button>`;
-  const iRow = (it) => `<button type="button" class="ad-r press" data-i="${esc(it.id)}"><span class="ad-t"><b>${esc(it.name)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</span><em class="num">${it.qty > 1 ? '×' + it.qty : ''}</em></button>`;
+  const twTag = (q) => (q.twist ? ' <em class="q-tw">Twist</em>' : '');
+  const qRow = (q) => `<button type="button" class="ad-r press${q.state !== 'open' ? ' closed' : ''}" data-q="${esc(q.id)}"><span class="ad-t"><b>${esc(q.title)}${twTag(q)}</b>${q.note ? `<small>${esc(q.note)}</small>` : ''}</span>${q.state !== 'open' ? `<span class="ad-s">${q.state === 'done' ? 'Done' : 'Failed'}</span>` : ''}</button>`;
+  const mainHTML = () => {
+    if (!chat.main?.title) return `<p class="ad-none">No main quest yet. ${card.text.trim() ? 'Read it from the card, write one, or let the story set it.' : 'Write one, or let the story set it.'}</p>
+        <div class="ad-mq-acts">${card.text.trim() ? `<button type="button" class="ad-chip press" id="adCard">${icon('book', 16)}Read the card</button>` : ''}<button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}Write one</button></div>`;
+    if (!mainOpen(chat)) return `<p class="ad-none">The main quest is finished. It’s under Done.</p><div class="ad-mq-acts"><button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}New main quest</button></div>`;
+    return questLineHTML(chat, { color: card.color, cls: 'ql-page', extra: `<button type="button" class="ad-chip press ad-edit" data-main>${icon('edit', 16)}Edit the main quest</button>` });
+  };
   const boards = () => {
     const open = chat.quests.filter((q) => q.state === 'open');
     const closed = chat.quests.filter((q) => q.state !== 'open');
-    return `<section class="ad-board" aria-labelledby="adQ"><h2 class="ad-h" id="adQ"><span>Quests</span><span>${open.length} open</span></h2>
-        ${open.length ? open.map(qRow).join('') : `<p class="ad-none">${closed.length ? 'No open quests.' : 'No quests yet. They appear as the story sets them.'}</p>`}
-        ${closed.length ? `<h3 class="ad-sub">Closed</h3>${closed.map(qRow).join('')}` : ''}
-        <button type="button" class="ad-add press" data-add="q">${icon('plus', 17)}Add a quest</button></section>
-      <section class="ad-board" aria-labelledby="adI"><h2 class="ad-h" id="adI"><span>You carry</span><span>${chat.items.length} thing${chat.items.length === 1 ? '' : 's'}</span></h2>
-        ${chat.items.length ? chat.items.map(iRow).join('') : `<p class="ad-none">Nothing yet. Things you pick up show here.</p>`}
-        <button type="button" class="ad-add press" data-add="i">${icon('plus', 17)}Add an item</button></section>`;
+    const mainDone = chat.main?.title && !mainOpen(chat);
+    return `<section class="ad-sec" aria-labelledby="adM"><h2 class="ad-k" id="adM">Main quest${chat.main?.from === 'card' ? ' · from the card' : ''}</h2><div class="ad-mq">${mainHTML()}</div></section>
+      <section class="ad-sec" aria-labelledby="adQ"><h2 class="ad-k" id="adQ">Side quests${open.length ? ` · ${open.length}` : ''}</h2>
+        <div class="ad-list">${open.length ? open.map(qRow).join('') : `<p class="ad-none">${closed.length ? 'None going on now.' : 'None yet. They appear as the story gives you real goals.'}</p>`}
+        <button type="button" class="ad-add press" data-add="q">${icon('plus', 17)}Add a side quest</button></div></section>
+      <section class="ad-sec" aria-labelledby="adI"><h2 class="ad-k" id="adI">You carry${chat.items.length ? ` · ${chat.items.length}` : ''}</h2>
+        <div class="ad-items">${chat.items.map((it) => `<button type="button" class="ad-chip press" data-i="${esc(it.id)}">${esc(it.name)}${it.qty > 1 ? ` <em>×${it.qty}</em>` : ''}</button>`).join('')}<button type="button" class="ad-chip add press" data-add="i">${icon('plus', 16)}Add an item</button></div></section>
+      ${mainDone || closed.length ? `<section class="ad-sec" aria-labelledby="adD"><h2 class="ad-k" id="adD">Done</h2><div class="ad-list">${mainDone ? `<button type="button" class="ad-r press closed" data-main><span class="ad-t"><b>${esc(chat.main.title)} <em class="q-tw">Main</em></b><small>${esc(chat.main.steps?.at(-1)?.text || '')}</small></span><span class="ad-s">${chat.main.state === 'done' ? 'Done' : 'Failed'}</span></button>` : ''}${closed.map(qRow).join('')}</div></section>` : ''}`;
   };
+  const sw = () => `<div class="ad-tog">${toggleRow('adOn', 'Adventure mode', 'Remembers the main quest, side quests and what you carry, and keeps them in the side drawer. Checked in the background every couple of replies.', advOn(chat), 'Main quest, side quests and items')}
+      ${toggleRow('adDice', 'Dice rolls', 'A d20 button by the message box, and a roll on risky actions. The character is told the result.', !!chat.adv?.dice, 'A d20 for risky actions')}
+      ${toggleRow('adMoves', 'Suggested moves', 'Three ideas for what to do next under each reply. One short extra AI call per reply.', !!chat.adv?.moves, 'Three ideas after each reply')}</div>`;
 
   const html = `<div class="screen no-tab cr-screen">
     ${topbar({ back: `#/chat/${encodeURIComponent(chat.id)}` })}
     <h1 class="t2 cr-t2"><span>Quests and items</span><span class="sub">${esc(title || 'This story')}</span></h1>
-    <p class="cr-read" id="adRead">${esc(advOn(chat) ? readLine(chat, S.settings, agoLong) : 'Adventure mode is off. Turn it on to track quests and items.')}</p>
-    <div class="ad-tog">${toggleRow('adOn', 'Adventure mode', 'Three suggested moves after each reply and a d20 for risky actions. Uses one short extra AI call per reply.', advOn(chat))}</div>
+    <p class="cr-read" id="adRead">${esc(advOn(chat) ? readLine(chat, S.settings, agoLong) : 'Adventure mode is off. Turn it on to keep track of quests and items.')}</p>
+    ${sw()}
     <div id="adBoards">${boards()}</div>
-    <p class="fhint">While Adventure mode is on, the story adds quests and items as you play (checked every couple of replies). Anything you edit stays the way you set it.</p>
+    <p class="fhint">A quest is a goal you were given or took on that lasts beyond one scene. A twist becomes a side quest only when it opens something lasting. Anything you edit stays the way you set it.</p>
   </div>`;
 
   return {
@@ -46,28 +70,99 @@ export async function adventureView(id) {
         box.classList.add('still');
         box.innerHTML = boards();
       };
+      const proposeFromCard = async (quiet) => {
+        const conn = connectionFor(card.who);
+        chat.adv = { ...(chat.adv || {}), cardAsked: true };
+        await saveChat(chat);
+        if (!card.text.trim()) return quiet || toast('This card has nothing to read a quest from.');
+        toast('Reading the card for a main quest…');
+        let mq = null;
+        try {
+          mq = await readMainQuest({ cardText: card.text.replace(/\{\{?\s*user\s*\}?\}|<\s*user\s*>/gi, you), you, conn });
+        } catch (e) {
+          return toast('Couldn’t read the card. Try again from Quests and items.', { kind: 'err' });
+        }
+        if (!root.isConnected) return;
+        if (!mq) return toast('The card doesn’t set a main quest. The story can set one later.');
+        clearToasts();
+        mainSheet(chat, null, redraw, { proposal: mq });
+      };
       bindSwitch(root.querySelector('#adOn'), async (on) => {
         chat.adv = { ...(chat.adv || {}), on };
         await saveChat(chat);
-        root.querySelector('#adRead').textContent = on ? readLine(chat, S.settings, agoLong) : 'Adventure mode is off. Turn it on to track quests and items.';
+        root.querySelector('#adRead').textContent = on ? readLine(chat, S.settings, agoLong) : 'Adventure mode is off. Turn it on to keep track of quests and items.';
+        if (on && !chat.main?.title && !chat.adv.cardAsked) proposeFromCard(true);
       });
+      for (const [sel, key] of [['#adDice', 'dice'], ['#adMoves', 'moves']])
+        bindSwitch(root.querySelector(sel), async (on) => {
+          chat.adv = { ...(chat.adv || {}), [key]: on };
+          await saveChat(chat);
+        });
       box.addEventListener('click', (e) => {
+        if (e.target.closest('summary')) return; // opening the quest line
         const q = e.target.closest('[data-q]');
         const it = e.target.closest('[data-i]');
         const add = e.target.closest('[data-add]');
+        if (e.target.closest('#adCard')) return proposeFromCard(false);
+        if (e.target.closest('[data-main]')) return mainSheet(chat, chat.main, redraw);
         if (q) questSheet(chat, chat.quests.find((x) => x.id === q.dataset.q), redraw);
         else if (it) itemSheet(chat, chat.items.find((x) => x.id === it.dataset.i), redraw);
-        else if (add) (add.dataset.add === 'q' ? questSheet : itemSheet)(chat, null, redraw);
+        else if (add) ({ q: questSheet, i: itemSheet, m: mainSheet })[add.dataset.add](chat, null, redraw);
       });
     },
   };
 }
 
+// The main quest: its name, the steps reached (the last is where it stands), the next stop, its state.
+// With a proposal (read from the card): Keep it / Skip.
+function mainSheet(chat, m, after, { proposal } = {}) {
+  const d = m ? { ...m, steps: [...(m.steps || [])] } : { id: uid(), title: proposal?.title || '', steps: proposal?.step ? [{ text: proposal.step, at: Date.now() }] : [], next: '', state: 'open', from: proposal ? 'card' : 'you' };
+  openSheet({
+    label: proposal ? 'Main quest from the card' : m ? 'Main quest' : 'New main quest',
+    html: `<h2 class="sheet-title">${proposal ? 'Main quest from the card' : m ? 'Main quest' : 'New main quest'}</h2>
+      ${proposal ? `<p class="sheet-p">Read from the card. Keep it, edit it, or skip it and let the story set one.</p>` : ''}
+      <div class="field"><div class="flabel"><label for="mqT">Main quest</label></div><input class="input" id="mqT" maxlength="70" value="${esc(d.title)}" placeholder="e.g. Join the hero party" autocomplete="off"></div>
+      <div class="field" style="margin-top:12px"><div class="flabel"><label for="mqS">${proposal ? 'Where it starts' : 'Steps so far, one per line'}</label></div><textarea class="input area" id="mqS" rows="${proposal ? 2 : 4}" placeholder="The last line is where it stands now">${esc(d.steps.map((x) => x.text).join('\n'))}</textarea></div>
+      ${proposal ? (proposal.why ? `<p class="mq-why">From the card: “${esc(proposal.why)}”</p>` : '') : `<div class="field" style="margin-top:12px"><div class="flabel"><label for="mqN">Next stop</label></div><input class="input" id="mqN" maxlength="90" value="${esc(d.next || '')}" placeholder="Optional" autocomplete="off"></div>
+      <p class="tx-lbl">State</p><div class="ad-states" role="radiogroup" aria-label="State">${STATES.map(([k, l]) => `<button type="button" class="press" role="radio" aria-checked="${(d.state || 'open') === k}" data-st="${k}">${l}</button>`).join('')}</div>`}
+      <div class="ad-acts">${proposal ? '<button type="button" class="btn-primary plate press" id="mqSkip"><span>Skip</span></button>' : m ? `<button type="button" class="btn-text danger press" id="mqDel">${icon('trash', 16)}Delete</button>` : '<span></span>'}<button type="button" class="btn-primary press" id="mqSave"><span>${proposal ? 'Keep it' : 'Save'}</span></button></div>`,
+    onMount(s, close) {
+      s.querySelector('.ad-states')?.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-st]');
+        if (!b) return;
+        d.state = b.dataset.st;
+        s.querySelectorAll('[data-st]').forEach((x) => x.setAttribute('aria-checked', x === b));
+      });
+      s.querySelector('#mqSave').addEventListener('click', async () => {
+        d.title = s.querySelector('#mqT').value.trim();
+        if (!d.title) return s.querySelector('#mqT').focus();
+        const lines = s.querySelector('#mqS').value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+        d.steps = lines.map((t) => d.steps.find((x) => x.text === t) || { text: t.slice(0, 90), at: Date.now() });
+        const nx = s.querySelector('#mqN');
+        if (nx) d.next = nx.value.trim().slice(0, 90);
+        d.at = Date.now();
+        chat.main = { ...d, ...(proposal ? {} : { set: true }) };
+        await saveChat(chat);
+        close();
+        after();
+      });
+      s.querySelector('#mqSkip')?.addEventListener('click', () => close());
+      s.querySelector('#mqDel')?.addEventListener('click', async () => {
+        close();
+        if (!(await confirmSheet({ title: 'Delete the main quest?', body: 'The story can set a new one later.', ok: 'Delete', danger: true }))) return;
+        chat.main = null;
+        await saveChat(chat);
+        after();
+      });
+    },
+  });
+}
+
 function questSheet(chat, q, after) {
   const d = q ? { ...q } : { id: uid(), title: '', note: '', state: 'open' };
   openSheet({
-    label: q ? 'Edit quest' : 'Add a quest',
-    html: `<h2 class="sheet-title">${q ? 'Quest' : 'New quest'}</h2>
+    label: q ? 'Edit side quest' : 'Add a side quest',
+    html: `<h2 class="sheet-title">${q ? 'Side quest' : 'New side quest'}</h2>
       <div class="field"><div class="flabel"><label for="adT">Goal</label></div><input class="input" id="adT" maxlength="70" value="${esc(d.title)}" placeholder="e.g. Get into the archive" autocomplete="off"></div>
       <div class="field" style="margin-top:12px"><div class="flabel"><label for="adN">Where it stands</label></div><input class="input" id="adN" maxlength="140" value="${esc(d.note)}" placeholder="One short line" autocomplete="off"></div>
       <p class="tx-lbl">State</p><div class="ad-states" role="radiogroup" aria-label="State">${STATES.map(([k, l]) => `<button type="button" class="press" role="radio" aria-checked="${d.state === k}" data-st="${k}">${l}</button>`).join('')}</div>
@@ -93,7 +188,7 @@ function questSheet(chat, q, after) {
       });
       s.querySelector('#adDel')?.addEventListener('click', async () => {
         close();
-        if (!(await confirmSheet({ title: 'Delete this quest?', ok: 'Delete', danger: true }))) return;
+        if (!(await confirmSheet({ title: 'Delete this side quest?', ok: 'Delete', danger: true }))) return;
         chat.quests = chat.quests.filter((x) => x !== q);
         await saveChat(chat);
         after();
