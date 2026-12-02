@@ -87,7 +87,12 @@ function layoutTab(t) {
     lbl('Alignment') +
     seg('align', 'Alignment', [['left', 'Left'], ['justify', 'Justified']], t.align === 'right' ? 'left' : t.align, alignPic) +
     lbl('Letter spacing') +
-    seg('track', 'Letter spacing', Object.entries(TRACKS).map(([k, x]) => [k, x.label]), t.track)
+    seg('track', 'Letter spacing', Object.entries(TRACKS).map(([k, x]) => [k, x.label]), t.track) +
+    lbl('Long replies') +
+    tog('holdTop', 'Stop at the start of a new reply', 'While a reply is written, the screen holds at its first line so you read down at your own pace. A pill shows how much is still coming; tap it to jump to the end.', t.holdTop !== false) +
+    tog('split', 'Break up long paragraphs', 'Paragraphs over about 90 words are split every two or three sentences, and each spoken line starts its own paragraph. On screen only: the story itself is unchanged.', t.split !== false) +
+    tog('focus', 'Fade older messages', 'While you read the newest reply, the messages above it step back. Scroll up into one, or tap it, and they come back.', t.focus !== false) +
+    tog('book', 'Read as book', 'Replies over about 350 words get a Read as book button: full screen, turned page by page. It is also in the hold menu of every reply.', t.book !== false)
   );
 }
 function pageTab(t) {
