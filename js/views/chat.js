@@ -5,7 +5,13 @@ import { replyStyleSheet } from './settings.js';
 import { textPrefs, nameColor } from '../textstyle.js';
 import { STEER, parseScene, splitTurn, hasCastLines, resolveSpeaker, passengersIn, demoScene } from '../scene.js';
 import { complete, PROVIDERS } from '../providers.js';
-import { buildPrompt } from '../prompt.js';
+import { buildPrompt, LENGTHS, lengthLevel } from '../prompt.js';
+// Room for the reply: never less than the connection's own limit, more when the length level asks for it.
+const replyRoom = (conn) => {
+  const lv = lengthLevel(S.settings.replyStyle);
+  const need = lv ? Math.ceil(LENGTHS[lv - 1][2] * 1.8) + 120 : 0;
+  return need > (conn.maxTokens || 600) ? need : conn.maxTokens;
+};
 import { shouldSummarize, summarize } from '../memory.js';
 import { chronicle, chronicleDue, trackingOn, changeText, markStation, undoReply, BOND_KEYS } from '../chronicle.js';
 import { sortChapters, chapterSpans, chapterAt, addChapter, renameChapter, removeChapter, chapterHeadings, recapDue, writeRecap, recapFacts, recapMeta, recapFresh } from '../chapters.js';
@@ -1144,7 +1150,7 @@ export async function chatView(id, focusId = null) {
           messages: built.messages,
           signal: ctl.signal,
           stream: ch.stream !== false,
-          maxTokens: S.settings.replyStyle?.length === 'long' ? Math.max(conn.maxTokens || 600, 1000) : conn.maxTokens,
+          maxTokens: replyRoom(conn),
           temperature: conn.temperature,
           character: asked,
           onUsage: mt.onUsage,
@@ -3496,7 +3502,7 @@ export async function chatView(id, focusId = null) {
       const lastAi = chat.messages[lastAiIndex()];
       const sp = scene ? ix.people[0] : speakerOf(lastAi);
       // Your line is short and in your voice, whatever the characters' reply style is.
-      const built = buildPrompt({ char: sp, chat, conn, settings: { ...S.settings, replyStyle: {} }, persona: me(), group });
+      const built = buildPrompt({ char: sp, chat, conn, settings: { ...S.settings, replyStyle: { length: 'none' } }, persona: me(), group });
       const prev = input.value.trim();
       const as = speakAs ? speakerOf({ speaker: speakAs }).name : me().name?.trim() || 'the user';
       const ask = `[Write ${as}'s next message for them: what ${as} says and does next, in first person as ${as}, matching the story so far. One to three short sentences, actions in *asterisks*. Write only the message itself: no name in front, no notes. Do not write anyone else's lines.${prev ? ` Build it from this idea: "${prev}".` : ''}]`;
