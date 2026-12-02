@@ -130,12 +130,18 @@ export const PAGES = {
 };
 // Paper textures, drawn by the browser (no picture files) and tiled behind the text; strength 0–5.
 // On dark pages the same paper is drawn in light ink (inverted), so it shows instead of vanishing.
-const svgTile = (inner, op, w = 256, light = false) => {
+const svgTile = (inner, op, w = 256, light = false, sharp = 1, flip = false) => {
   // Over 1, the same paper is layered: whole copies at full strength plus one at the rest.
   const k = Math.max(0, +op);
   const layers = [...Array(Math.floor(k)).fill(1), k % 1].filter((x) => x > 0.005).slice(0, 3);
-  const g = layers.map((o) => `<g opacity='${o.toFixed(2)}'${light ? " filter='url(#inv)'" : ''}>${inner}</g>`).join('');
-  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}'>${light ? "<filter id='inv'><feColorMatrix values='-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0'/></filter>" : ''}${g}</svg>`)}")`;
+  // sharp > 1 turns the faint haze into crisp specks (small alphas fade out, strong ones stay), so the
+  // grain shows without lifting or sinking the whole surface.
+  const sp = sharp > 1 ? `<filter id='sp' x='0' y='0' width='100%' height='100%'>${light ? "<feColorMatrix values='-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0'/>" : ''}<feComponentTransfer><feFuncA type='gamma' amplitude='${sharp}' exponent='${sharp}'/></feComponentTransfer></filter>` : '';
+  const f = sharp > 1 ? " filter='url(#sp)'" : light ? " filter='url(#inv)'" : '';
+  // A second pattern (for the opposite-ink specks): the same paper from another random seed.
+  if (flip) inner = inner.replace(/<feTurbulence(?![^>]*seed=)/g, "<feTurbulence seed='23'").replace(/seed='(\d+)'/g, (m, n) => `seed='${+n + 17}'`);
+  const g = layers.map((o) => `<g opacity='${o.toFixed(2)}'${f}>${inner}</g>`).join('');
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${w}'>${light && sharp <= 1 ? "<filter id='inv'><feColorMatrix values='-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0'/></filter>" : ''}${sp}${g}</svg>`)}")`;
 };
 const noise = (id, f, oct, a, col = '.42 .35 .27', extra = '') => { const [r, g, b] = col.split(' '); return `<filter id='${id}' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${oct}' stitchTiles='stitch' ${extra}/><feColorMatrix values='0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  0 0 0 ${a} 0'/></filter><rect width='100%' height='100%' filter='url(#${id})'/>`; };
 const tooth = (id, f, oct, scale, a = 1) => `<filter id='${id}' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${oct}' stitchTiles='stitch' result='n'/><feDiffuseLighting in='n' lighting-color='#fff' surfaceScale='${scale}' result='l'><feDistantLight azimuth='225' elevation='55'/></feDiffuseLighting><feColorMatrix in='l' values='0 0 0 0 .36  0 0 0 0 .31  0 0 0 0 .25  -1.1 0 0 0 1.04'/><feComponentTransfer><feFuncA type='linear' slope='${a}'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(#${id})'/>`;
@@ -186,6 +192,45 @@ function loadFont(key) {
   document.head.appendChild(l);
 }
 
+// Crisp specks: small alphas fade out, strong ones stay (see svgTile).
+const SHARP = 4;
+let grainKey = '';
+const GRAIN_COMP = new Map();
+// How much a tile brightens near-black (screen) or darkens cream (multiply), read from its pixels.
+async function tileMeans(url) {
+  const img = new Image();
+  img.src = url.slice(5, -2);
+  await img.decode();
+  const n = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, n, n);
+  const d = g.getImageData(0, 0, n, n).data;
+  let lum = 0;
+  let dark = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255;
+    const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+    lum += a * l;
+    dark += a * (1 - l);
+  }
+  return { lum: lum / (n * n), dark: dark / (n * n) };
+}
+// The grey to take away on a dark surface (by 'difference') or give back on a light one (by 'screen'),
+// for a surface of luminance b (0–255). m: the tiles' measured means.
+const compDark = (m, b) => Math.round(Math.max(0, Math.min(60, 1.3 * ((255 - b) * m.chalk - b * m.inkHalf))));
+const compLight = (m, b) => Math.round(Math.max(0, Math.min(255, ((b * m.ink - (255 - b) * m.chalkHalf) * 255 * 1.05) / Math.max(8, 255 - b))));
+async function grainMeans(chalk, inkHalf, ink, chalkHalf) {
+  const [c, ih, i, ch] = await Promise.all([chalk, inkHalf, ink, chalkHalf].map(tileMeans));
+  return { chalk: c.lum, inkHalf: ih.dark, ink: i.dark, chalkHalf: ch.lum };
+}
+const lumOf = (hex) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return 10;
+  const [r, g, b] = [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
 export function applyText(t = textPrefs()) {
   const r = document.documentElement.style;
   const px = SIZE_STEPS[t.size - 1] || 16;
@@ -229,20 +274,47 @@ export function applyText(t = textPrefs()) {
     r.setProperty('--page-say-dim', mixHex(dlg.dark, PAGES.ember.pg, 0.92));
     r.setProperty('--page-narr-dim', mixHex((NARRATION[t.narration] || NARRATION.soft).dark, PAGES.ember.pg, 0.9));
   } else ['--page', '--page-body', '--page-narr', '--page-say', '--page-say-dim', '--page-narr-dim'].forEach((v) => r.removeProperty(v));
-  // Paper texture: baked at the chosen strength (fainter on dark pages), tiled behind the text.
+  // Paper texture. Owner: "why higher it is get brighter?" The grain is now crisp specks (not a haze),
+  // drawn mostly in the ink that shows on the surface plus a few in the opposite ink, and the
+  // brightness the specks add (or take away) is measured from the texture itself and handed back.
+  // So more strength means more grain; the page and bubbles keep their brightness.
   const tx = TEXTURES[t.tex];
-  if (tx?.svg && t.str > 0) {
-    r.setProperty('--page-tex', svgTile(tx.svg(), (TEX_STRENGTH[t.str] * (page.light ? 1 : 0.35)).toFixed(2), tx.size || 256, !page.light));
-    r.setProperty('--page-tex-size', `${tx.size || 256}px`);
-    r.setProperty('--page-vig', tx.vig ? `inset 0 0 90px rgba(90, 60, 25, ${(0.06 * t.str * (page.light ? 1 : 0.6)).toFixed(2)})` : 'none');
-  } else ['--page-tex', '--page-tex-size', '--page-vig'].forEach((v) => r.removeProperty(v));
-  // Owner pick (grain A): the same paper inside every surface of the chat, under the text. Dark ink
-  // on light surfaces (bubbles, cream buttons), light ink at about a third on dark ones (pills, box).
-  const all = !!(tx?.svg && t.str > 0 && t.texAll !== false);
-  if (all) {
-    r.setProperty('--tex-ink', svgTile(tx.svg(), (TEX_STRENGTH[t.str] * 0.85).toFixed(2), tx.size || 256));
-    r.setProperty('--tex-chalk', svgTile(tx.svg(), (TEX_STRENGTH[t.str] * 0.35).toFixed(2), tx.size || 256, true));
-  } else ['--tex-ink', '--tex-chalk'].forEach((v) => r.removeProperty(v));
+  const on = !!(tx?.svg && t.str > 0);
+  const all = on && t.texAll !== false;
+  if (on) {
+    const k = TEX_STRENGTH[t.str];
+    const w = tx.size || 256;
+    const svg = tx.svg();
+    const chalk = svgTile(svg, k * 0.75, w, true, SHARP);
+    const chalkHalf = svgTile(svg, k * 0.4, w, true, SHARP, true);
+    const ink = svgTile(svg, k * 1.5, w, false, SHARP);
+    const inkHalf = svgTile(svg, k * 0.75, w, false, SHARP, true);
+    // Pills are see-through: a solid correction layer would fill them in and extra opposite ink can't
+    // reach what shows through, so they get a lighter grain (it shifts them less).
+    const chalkPill = svgTile(svg, k * 0.4, w, true, SHARP);
+    const inkPill = svgTile(svg, k * 0.75, w, false, SHARP);
+    const key = `${t.tex}:${t.str}`;
+    const grey = (v) => `linear-gradient(rgb(${v} ${v} ${v}), rgb(${v} ${v} ${v}))`;
+    const pageLum = lumOf(page.pg || '#0A0A0A');
+    const set = (m) => {
+      if (grainKey !== key) return;
+      const dk = (b) => `${chalk}, ${inkHalf}, ${grey(m ? compDark(m, b) : 0)}`;
+      const lt = (b) => `${ink}, ${chalkHalf}, ${grey(m ? compLight(m, b) : 0)}`;
+      r.setProperty('--page-tex', page.light ? lt(pageLum) : dk(pageLum));
+      r.setProperty('--page-blend', page.light ? 'multiply, screen, screen' : 'screen, multiply, difference');
+      r.setProperty('--tex-ink', lt(236)); // cream bubbles and buttons
+      r.setProperty('--tex-pill-lt', `${inkPill}, ${chalkHalf}`); // the pills on a light page
+      r.setProperty('--tex-chalk', `${chalkPill}, ${inkHalf}`); // the dark pills, chips and message box
+    };
+    grainKey = key;
+    set(GRAIN_COMP.get(key));
+    if (!GRAIN_COMP.has(key)) grainMeans(chalk, inkHalf, ink, chalkHalf).then((m) => (GRAIN_COMP.set(key, m), set(m))).catch(() => {});
+    r.setProperty('--page-tex-size', `${w}px`);
+    r.setProperty('--page-vig', tx.vig ? `inset 0 0 90px rgba(90, 60, 25, ${(0.06 * Math.min(t.str, 5) * (page.light ? 1 : 0.6)).toFixed(2)})` : 'none');
+  } else {
+    grainKey = '';
+    ['--page-tex', '--page-blend', '--page-tex-size', '--page-vig', '--tex-ink', '--tex-chalk', '--tex-pill-lt'].forEach((v) => r.removeProperty(v));
+  }
   document.documentElement.classList.toggle('tex-all', all);
   // Place marker looks: a class per look that's on, and its colour (darker on light pages) and strength.
   for (const [k, m] of Object.entries(t.mk)) {
