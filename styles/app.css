@@ -3191,3 +3191,4 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .rl-list [aria-pressed='true'] { background: var(--yellow); color: var(--black); }
 .rl-list [aria-pressed='true'] b, .rl-list [aria-pressed='true'] small { color: rgba(10, 10, 10, .75); }
 .rl-list button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.rl-cap { margin-top: 12px; }
