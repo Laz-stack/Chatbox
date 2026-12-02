@@ -3192,3 +3192,54 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .rl-list [aria-pressed='true'] b, .rl-list [aria-pressed='true'] small { color: rgba(10, 10, 10, .75); }
 .rl-list button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .rl-cap { margin-top: 12px; }
+
+/* Adventure: the main quest as a route line (opens from its header), side quests, items, Done */
+.ql { --ql: var(--cream); }
+.ql summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
+.ql summary::-webkit-details-marker { display: none; }
+.ql-h { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ql-h b { font: 900 16px/1.2 var(--font); letter-spacing: -.01em; }
+.ql-h small { font: 700 12px/1.2 var(--font); opacity: .7; }
+.ql-chev { flex: none; width: 10px; height: 10px; border-right: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor; rotate: 45deg; translate: 0 -3px; opacity: .7; transition: rotate .2s var(--out), translate .2s var(--out); }
+.ql[open] .ql-chev { rotate: 225deg; translate: 0 2px; }
+.ql summary:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; border-radius: 12px; }
+.ql-line { position: relative; list-style: none; margin: 6px 0 4px; padding: 0 0 0 30px; }
+.ql-line::before { content: ''; position: absolute; left: 9px; top: 8px; bottom: 10px; width: 4px; border-radius: 2px; background: var(--ql); }
+.ql-st { position: relative; padding: 0 0 12px; font: 700 13px/1.35 var(--font); }
+.ql-st::before { content: ''; position: absolute; left: -29px; top: 1px; width: 18px; height: 18px; border-radius: 50%; background: var(--ql-dot, #fff); box-shadow: inset 0 0 0 4px var(--ql); }
+.ql-st.past { opacity: .72; }
+.ql-st.now { font: 900 14.5px/1.3 var(--font); }
+.ql-st.now::before { left: -32px; top: -2px; width: 24px; height: 24px; background: var(--ql); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ql) 28%, transparent); }
+.ql-st.next { font-style: italic; opacity: .72; }
+.ql-st.next::before { background: transparent; box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--ql) 55%, transparent); }
+.ql-st:last-child { padding-bottom: 2px; }
+.ql-card { color: var(--bg); --ql-dot: var(--cream); }
+.ql-card .ql-h b { font-size: 15px; }
+.ql-page { --ql-dot: var(--plate); }
+.ql-page .ql-st.past { color: var(--muted); opacity: 1; }
+.ql-page .ql-st.next { color: var(--muted); opacity: 1; }
+.act-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.act-chips span { padding: 6px 10px; border-radius: 12px; background: color-mix(in srgb, var(--bg) 9%, transparent); font: 700 12px/1 var(--font); }
+.act-more { margin: 4px 0 0; font: 700 12px/1.3 var(--font); opacity: .65; }
+.q-tw { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 9px; background: color-mix(in srgb, currentColor 12%, transparent); font: 800 11px/1.3 var(--font); font-style: normal; vertical-align: 1px; }
+.ad-tog { display: grid; gap: 6px; }
+.ad-tog .trow-s { font: 600 12px/1.3 var(--font); color: var(--muted); }
+.ad-sec { margin-top: 18px; }
+.ad-k { margin: 0 4px 8px; font: 800 13px/1 var(--font); color: var(--muted); }
+.ad-mq { position: relative; border-radius: 24px; background: var(--plate); padding: 6px 16px 10px; }
+.ad-mq .ad-edit { margin: 6px 0 4px; }
+.ad-mq .ad-none { padding: 10px 0 6px; }
+.ad-mq-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 6px; }
+.ad-list { border-radius: 22px; background: var(--plate); overflow: hidden; }
+.ad-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.ad-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--plate); color: var(--white); font: 700 14px/1 var(--font); }
+.ad-chip em { font-style: normal; color: var(--muted); }
+.ad-chip.add { color: var(--cream); background: transparent; box-shadow: inset 0 0 0 2px var(--plate2); }
+.ad-mq .ad-chip { background: var(--plate2); }
+.ad-chip:focus-visible, .ad-edit:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.mq-why { margin: 10px 2px 0; padding-left: 10px; border-left: 3px solid var(--plate2); font: 600 13px/1.45 var(--font); color: var(--soft); }
+@media (prefers-reduced-motion: reduce) { .ql-chev { transition: none; } }
+.ql-card summary:focus-visible { outline-color: var(--bg); }
+.ql-more { padding: 0 0 10px; font: 700 12px/1.3 var(--font); opacity: .62; }
+.ql-card .ql-line::before { top: 26px; }
+.ql-card .ql-line:not(:has(.ql-more))::before { top: 8px; }

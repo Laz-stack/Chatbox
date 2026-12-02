@@ -1,12 +1,18 @@
-// Adventure mode (per chat): suggested moves after each reply, d20 checks on risky actions,
-// and quests and items that the story keeps track of.
+// Adventure mode (per chat): the story's main quest (from the character card, moving forward step by
+// step), side quests and the things you carry. Dice checks and suggested moves are separate switches,
+// off unless turned on.
 import { PROVIDERS } from './providers.js';
 import { extractJson } from './blueprint.js';
 import { helperComplete } from './helper.js';
 import { textOf, named } from './store.js';
-import { uid } from './util.js';
+import { uid, esc } from './util.js';
 
 export const advOn = (chat) => !!chat?.adv?.on;
+export const diceOn = (chat) => advOn(chat) && !!chat.adv.dice;
+export const movesOn = (chat) => advOn(chat) && !!chat.adv.moves;
+// The main quest's current step (the last one reached).
+export const mainStep = (chat) => chat?.main?.steps?.at(-1)?.text || '';
+export const mainOpen = (chat) => !!chat?.main?.title && (chat.main.state || 'open') === 'open';
 const str = (v) => (v == null ? '' : String(v).trim());
 const norm = (s) => str(s).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ');
 
@@ -62,30 +68,67 @@ export async function suggestMoves({ chat, cast, persona, conn, signal }) {
 
 // ---------- quests and items (from the background read) ----------
 export function advBrief(chat) {
+  const m = chat.main;
   return {
-    quests_now: (chat.quests || []).map((q) => `${q.title} (${q.state})`),
+    main_quest_now: m?.title ? { title: m.title, state: m.state || 'open', current_step: mainStep(chat), steps_so_far: (m.steps || []).slice(-5).map((x) => x.text) } : 'none',
+    side_quests_now: (chat.quests || []).filter((q) => q.state === 'open' || Date.now() - (q.at || 0) < 864e5).map((q) => `${q.title} (${q.state})`),
     carrying_now: (chat.items || []).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`),
   };
 }
 export const advAsk = (you) =>
-  `\nAdventure: also return "quests":[{"title":"...","state":"open","note":"..."}] and "items":[{"name":"...","change":1,"note":"..."}]. ` +
-  `quests: goals ${you} has taken on or that the story clearly set for them, new ones (state open) or ones that were completed (done) or failed in this part; title 3 to 7 words; note one short line on where it stands. Only real goals, not every errand. ` +
-  `items: things ${you} gained (change 1 or more) or lost or used up (negative) in this part; name 1 to 3 words. Leave both empty when nothing changed.`;
+  `\nAdventure: also return "main":{}, "quests":[] and "items":[].\n` +
+  `main: the story's main quest (main_quest_now). If this part moved it to a clearly new stage, return {"step":"where it stands now, 4 to 10 words","next":"the next milestone if the story makes it obvious, else \"\"","state":"open"}; use state "done" or "failed" only when the overarching goal itself was finally reached or lost. ` +
+  `If main_quest_now is "none" (or its state is done or failed) and this part clearly sets one overarching goal for the whole story, return {"title":"3 to 7 words","step":"where it starts"}. Otherwise return {}. Small events are never main-quest steps.\n` +
+  `quests (side quests): only real quests, a goal with a clear objective that someone gave ${you} or that ${you} explicitly took on, which will take more than this one scene (for example "Find the missing shipment", "Learn who hired the thugs"). ` +
+  `Never count chores, errands finished in a moment, small talk, feelings, moment-to-moment actions ("walk her home", "order a drink"), or steps of the main quest. ` +
+  `Lines marked (twist) are sudden events: one becomes a side quest only if it opens a thread that outlasts the scene; a fight or surprise that ends right there is not a quest. ` +
+  `Usually there is no new side quest in a part. Return [{"title":"3 to 7 words","state":"open","note":"one short line on where it stands","twist":false}] for new side quests (twist true if it came from a twist), and for side_quests_now that were completed (done), failed, or clearly moved on (same title).\n` +
+  `items: things ${you} gained (change 1 or more) or lost or used up (negative) in this part that could matter later (weapons, keys, money, letters, tools, keepsakes), not food eaten or clothes worn; name 1 to 3 words. Return [{"name":"...","change":1,"note":"..."}]. Leave lists empty when nothing changed.`;
 
 // Apply; returns a list of changes (for the log row and for undo).
 export function applyAdv(chat, res, msgId) {
   const changes = [];
   chat.quests ||= [];
   chat.items ||= [];
+  // The main quest: set by the story when there is none, or moved one step on.
+  const mq = res?.main && typeof res.main === 'object' ? res.main : null;
+  if (mq) {
+    const step = str(mq.step).slice(0, 90);
+    const next = str(mq.next).slice(0, 90);
+    if (str(mq.title) && !mainOpen(chat)) {
+      // No main quest yet, or the last one is finished: the story sets a new one (a finished one moves to Done).
+      const prevMain = chat.main?.title ? chat.main : null;
+      if (prevMain) (chat.mainDone ||= []).push(prevMain);
+      chat.main = { id: uid(), title: str(mq.title).slice(0, 70), steps: step ? [{ text: step, at: Date.now(), msgId }] : [], next, state: 'open', from: 'story', at: Date.now() };
+      changes.push({ kind: 'main', created: true, id: chat.main.id, title: chat.main.title, prevMain });
+    } else if (mainOpen(chat)) {
+      const m = chat.main;
+      m.id ||= uid();
+      const prev = { next: m.next || '', state: m.state || 'open' };
+      const state = ['open', 'done', 'failed'].includes(mq.state) ? mq.state : 'open';
+      const moved = step && norm(step) !== norm(mainStep(chat)) && !(m.steps || []).some((x) => norm(x.text) === norm(step));
+      if (moved) {
+        (m.steps ||= []).push({ text: step, at: Date.now(), msgId });
+        if (m.steps.length > 30) m.steps = m.steps.slice(-30);
+      }
+      if (moved || state !== 'open') {
+        m.next = state === 'open' ? next : '';
+        m.state = state;
+        m.at = Date.now();
+        changes.push({ kind: 'main', id: m.id, msgId, title: m.title, step: moved ? step : '', state, prev });
+      }
+    }
+  }
+  const mainKey = norm(chat.main?.title);
   for (const q of Array.isArray(res?.quests) ? res.quests.slice(0, 4) : []) {
     const title = str(q.title).slice(0, 70);
-    if (!title) continue;
+    if (!title || (mainKey && norm(title) === mainKey)) continue;
     const state = ['open', 'done', 'failed'].includes(q.state) ? q.state : 'open';
     const cur = chat.quests.find((x) => norm(x.title) === norm(title));
     if (cur?.set) continue; // you edited it: the story doesn't overwrite it
     if (!cur) {
-      if (state !== 'open' && !q.note) continue;
-      const n = { id: uid(), title, state, note: str(q.note).slice(0, 140), at: Date.now(), msgId };
+      if (state !== 'open') continue;
+      const n = { id: uid(), title, state, note: str(q.note).slice(0, 140), at: Date.now(), msgId, ...(q.twist === true ? { twist: true } : {}) };
       chat.quests.push(n);
       changes.push({ kind: 'quest', id: n.id, title, state, created: true });
     } else if (cur.state !== state || (q.note && str(q.note) !== cur.note)) {
@@ -119,6 +162,22 @@ export function applyAdv(chat, res, msgId) {
 // Take back one reply's changes (regenerate / delete).
 export function undoAdv(chat, changes) {
   for (const c of [...(changes || [])].reverse()) {
+    if (c.kind === 'main') {
+      if (chat.main?.id !== c.id) continue; // a different main quest now: leave it alone
+      if (c.created) {
+        if (chat.main.set) continue; // you edited it: keep it
+        chat.main = c.prevMain || null;
+        if (c.prevMain) chat.mainDone = (chat.mainDone || []).filter((x) => x !== c.prevMain && x.id !== c.prevMain.id);
+        continue;
+      }
+      // Take back the step this reply added (even after your edits), and its next stop and state.
+      if (c.step) chat.main.steps = (chat.main.steps || []).filter((x) => !(x.msgId === c.msgId && x.text === c.step));
+      if (c.prev && !chat.main.set) {
+        chat.main.next = c.prev.next;
+        chat.main.state = c.prev.state;
+      } else if (c.prev && c.state !== 'open') chat.main.state = c.prev.state;
+      continue;
+    }
     if (c.kind === 'quest') {
       const q = (chat.quests || []).find((x) => x.id === c.id);
       if (!q || q.set) continue;
@@ -138,6 +197,7 @@ export function advRowText(changes) {
   if (!changes?.length) return '';
   if (changes.length > 1) return `${changes.length} changes · Quests and items`;
   const c = changes[0];
+  if (c.kind === 'main') return c.created ? `Main quest · ${c.title}` : c.state === 'done' ? `Main quest done · ${c.title}` : c.state === 'failed' ? `Main quest failed · ${c.title}` : `Main quest · ${c.step}`;
   if (c.kind === 'quest') return `${c.created ? 'Quest added' : c.state === 'done' ? 'Quest done' : c.state === 'failed' ? 'Quest failed' : 'Quest updated'} · ${c.title}`;
   return `Item · ${c.name} ${c.change > 0 ? '+' : '−'}${Math.abs(c.change)}`;
 }
@@ -147,9 +207,68 @@ export function advLayer(chat, youName) {
   if (!advOn(chat)) return '';
   const open = (chat.quests || []).filter((q) => q.state === 'open').slice(-8);
   const items = (chat.items || []).slice(-8);
+  const m = chat.main;
   return (
-    `Adventure mode: treat this as an interactive story with real stakes. When a line from ${youName} comes with a dice check in [brackets], narrate the outcome it gives; never ignore it.` +
-    (open.length ? `\nOpen quests: ${open.map((q) => q.title + (q.note ? ` (${q.note})` : '')).join('; ')}.` : '') +
+    `Adventure mode: treat this as an interactive story with real stakes and keep track of what ${youName} is trying to do.` +
+    (diceOn(chat) ? ` When a line from ${youName} comes with a dice check in [brackets], narrate the outcome it gives; never ignore it.` : '') +
+    (m?.title ? `\nMain quest: ${m.title}${mainOpen(chat) ? (mainStep(chat) ? `. Where it stands: ${mainStep(chat)}.` : '.') : m.state === 'done' ? ' (done).' : ' (failed).'}` : '') +
+    (open.length ? `\nSide quests: ${open.map((q) => q.title + (q.note ? ` (${q.note})` : '')).join('; ')}.` : '') +
     (items.length ? `\n${youName} carries: ${items.map((i) => i.name + (i.qty > 1 ? ` ×${i.qty}` : '') + (i.note ? ` (${i.note})` : '')).join(', ')}. Only these; ${youName} can't use things they don't have.` : '')
   );
+}
+
+// ---------- the main quest from the character card ----------
+// Reads the card (scenario, description, opening) for one overarching goal. Returns
+// { title, step, why } or null when the card sets none.
+export async function readMainQuest({ cardText, you, conn, signal }) {
+  if (isDemo(conn)) return null;
+  const text = await helperComplete(conn, 'mainquest', {
+    system: 'You read roleplay character cards. Reply with ONE JSON object and nothing else.',
+    messages: [{ role: 'user', content: `The card (${you} is the user's character):\n${String(cardText).slice(0, 6000)}\n\nDoes this card set up one overarching goal for ${you}'s story, a main quest that would take many scenes (for example "Join the legendary hero party", "Find the lost heir", "Survive the academy's first year")? Ignore one-off situations and the character's own personality. Return {"has":true,"title":"3 to 7 words","step":"where the story starts, 4 to 10 words","why":"the words from the card that set it, under 25 words"} or {"has":false}.` }],
+    stream: false,
+    maxTokens: 400,
+    temperature: 0.3,
+    signal,
+  });
+  const o = extractJson(text);
+  if (!o?.has || !str(o.title)) return null;
+  return { title: str(o.title).slice(0, 70), step: str(o.step).slice(0, 90), why: str(o.why).slice(0, 200) };
+}
+
+// ---------- the quest line (drawer card and Quests page) ----------
+const hexRgb = (h) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim());
+  return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+};
+const lum = ([r, g, b]) => [r, g, b].map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+// The character's line colour, nudged toward ink or cream until it stands out (3:1) on the ground.
+export function readable(color, ground) {
+  const g = hexRgb(ground);
+  let c = hexRgb(color);
+  if (!g || !c) return null;
+  const to = lum(g) > 0.4 ? [10, 10, 10] : [236, 236, 236];
+  for (let k = 0; k < 10 && ratio(c, g) < 3; k++) c = c.map((v, i) => Math.round(v + (to[i] - v) * 0.2));
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+// The main quest as a route line: only the header shows until it's opened (steps passed, the one
+// you're at, the next stop if known). color: the character's own line colour. short: the drawer
+// card shows only the last two stops passed.
+export function questLineHTML(chat, { color, open = false, cls = '', extra = '', ground = '#1E1E1E', short = false } = {}) {
+  const m = chat.main;
+  if (!m?.title) return '';
+  const ink = lum(hexRgb(ground) || [30, 30, 30]) > 0.4 ? '#0A0A0A' : '#ECECEC';
+  const col = (color && readable(color, ground)) || ink;
+  const all = m.steps || [];
+  const n = all.length;
+  const st = m.state || 'open';
+  const shown = short && n > 3 ? all.slice(-3) : all;
+  const hidden = n - shown.length;
+  const sub = st === 'done' ? 'Done' : st === 'failed' ? 'Failed' : n ? `Step ${n}` : 'Just started';
+  const rows =
+    (hidden ? `<li class="ql-more">${hidden} earlier stop${hidden === 1 ? '' : 's'}</li>` : '') +
+    shown.map((x, i) => (i === shown.length - 1 && st === 'open' ? `<li class="ql-st now" aria-current="step"><span class="vh">Now: </span>${esc(x.text)}</li>` : `<li class="ql-st past"><span class="vh">Passed: </span>${esc(x.text)}</li>`)).join('') +
+    (st === 'open' && m.next ? `<li class="ql-st next"><span class="vh">Next stop: </span>${esc(m.next)}</li>` : '') +
+    (!n ? `<li class="ql-st next">The story hasn’t moved it on yet</li>` : '');
+  return `<details class="ql ${cls}"${open ? ' open' : ''} style="--ql:${esc(col)}"><summary><span class="ql-h"><b>${esc(m.title)}</b><small>${sub}</small></span><i class="ql-chev" aria-hidden="true"></i></summary><ol class="ql-line" aria-label="Progress">${rows}</ol>${extra}</details>`;
 }

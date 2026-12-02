@@ -19,7 +19,7 @@ import { chronicle, chronicleDue, trackingOn, changeText, markStation, undoReply
 import { sortChapters, chapterSpans, chapterAt, addChapter, renameChapter, removeChapter, chapterHeadings, recapDue, writeRecap, recapFacts, recapMeta, recapFresh } from '../chapters.js';
 import { clockOn, chipText, longText, partOfDay, clockSheet } from '../clock.js';
 import { readTime } from '../storytime.js';
-import { advOn, roll, RESULT, suggestMoves, advRowText } from '../adventure.js';
+import { advOn, diceOn, movesOn, mainOpen, questLineHTML, roll, RESULT, suggestMoves, advRowText } from '../adventure.js';
 import { openTwistSheet, drawTwists, twistNote, optsOf, autoDue, markTwist, twistOfferHTML } from '../twist.js';
 import { hereOf, untravel } from '../worldmap.js';
 import { GAMES, detectGame, openGame, openGamePicker, gameNote } from '../minigames.js';
@@ -205,7 +205,7 @@ export async function chatView(id, focusId = null) {
     <form class="composer" id="composer">
       ${scene ? `<button type="button" class="ibtn as-btn press" id="asBtn" aria-label="Speaking as you. Tap to speak as someone else." aria-haspopup="menu">${avatarBullet(youWho(), 32)}</button>` : ''}
       <button type="button" class="ibtn press mk-btn" id="actBtn" aria-haspopup="dialog"></button>
-      <button type="button" class="dice-btn press" id="diceBtn" aria-pressed="false" aria-label="Roll a d20 with your next line" ${advOn(chat) ? '' : 'hidden'}>d20</button>
+      <button type="button" class="dice-btn press" id="diceBtn" aria-pressed="false" aria-label="Roll a d20 with your next line" ${diceOn(chat) ? '' : 'hidden'}>d20</button>
       <textarea id="input" rows="1" placeholder="${scene ? 'What you do or say…' : `Message ${esc(callName)}…`}" aria-label="Message ${esc(ch.name)}" enterkeyhint="send"></textarea>
       ${sttSupported ? `<button type="button" class="mic-btn press" id="micBtn" aria-pressed="false" aria-label="Talk instead of typing">${icon('mic', 20)}</button>` : ''}
       <button type="submit" class="send press" id="sendBtn" aria-label="Send" disabled>${arrow(22, 'currentColor')}</button>
@@ -1251,7 +1251,7 @@ export async function chatView(id, focusId = null) {
       if (!destroyed) updateTokens();
       // Route map and Bonds: a short background read every couple of replies.
       if (!error && text.trim() && (trackingOn(S.settings) || advOn(chat)) && chronicleDue(chat)) runChronicle(conn);
-      if (!error && text.trim() && advOn(chat)) runMoves(conn, target);
+      if (!error && text.trim() && movesOn(chat)) runMoves(conn, target);
       if (!error && text.trim() && autoDue(chat)) offerTwist(conn);
       if (vm.on) vmAfterReply(error ? null : target);
     }
@@ -1342,7 +1342,7 @@ export async function chatView(id, focusId = null) {
       const m = { id: uid(), role: 'user', alts: [t], alt: 0, at: Date.now() };
       // Adventure mode: a d20 check rides along (the d20 toggle, or a risky suggested move).
       const dice = root.querySelector('#diceBtn');
-      if (advOn(chat) && (risky || dice?.getAttribute('aria-pressed') === 'true')) m.roll = roll();
+      if (diceOn(chat) && (risky || dice?.getAttribute('aria-pressed') === 'true')) m.roll = roll();
       dice?.setAttribute('aria-pressed', 'false');
       if (speakAs) (m.as = speakAs), setSpeakAs(null);
       chat.messages.push(m);
@@ -1403,7 +1403,7 @@ export async function chatView(id, focusId = null) {
       return out;
     }
     const freshCount = (o) => [...o.people.values()].filter((x) => x.fresh).length + [o.place, o.adv, o.memory, o.chapter, o.stations].flat().filter((x) => x.fresh).length + (actSeenOffer() ? 1 : 0);
-    const actHasAny = (o) => o.people.size || o.place.length || o.adv.length || o.memory.length || o.chapter.length || o.stations.length || chat.twistOffer;
+    const actHasAny = (o) => o.people.size || o.place.length || o.adv.length || o.memory.length || o.chapter.length || o.stations.length || chat.twistOffer || advOn(chat);
     let actOpen = false;
     function setActivity(pulse) {
       const tab = root.querySelector('#actTab');
@@ -1440,7 +1440,7 @@ export async function chatView(id, focusId = null) {
       h += tileHTML('twist', 'Twist', [{ fresh: !!actSeenOffer() }], 'dice');
       if (o.people.size) h += tileHTML('bonds', 'Bonds', [...o.people.values()], 'heart');
       if (o.place.length) h += tileHTML('place', o.place.at(-1).created ? 'New place' : 'Place', [o.place.at(-1)], 'mappin');
-      if (o.adv.length) h += tileHTML('adv', 'Quests', o.adv, 'dice');
+      if (advOn(chat) || o.adv.length) h += tileHTML('adv', 'Quests', o.adv.length ? o.adv : [{ fresh: false }], 'flag');
       if (o.memory.length) h += tileHTML('memory', 'Memory', o.memory, 'spark');
       if (o.chapter.length) h += tileHTML('chapter', 'Chapter', [o.chapter.at(-1)], 'book');
       if (o.stations.length) h += tileHTML('stations', 'Stations', o.stations, 'route');
@@ -1469,7 +1469,16 @@ export async function chatView(id, focusId = null) {
         return `<div class="act-k">BONDS · NOW</div>${body}${go(`#/bonds/${id}`, 'Open Bonds')}`;
       }
       if (k === 'place') return `<div class="act-k">PLACE</div><b>${esc(o.place.at(-1).text)}</b><p>${o.place.at(-1).created ? 'A new place on the map.' : 'Where the story is now.'}</p>${go(`#/map/${id}`, 'Open the map')}`;
-      if (k === 'adv') return `<div class="act-k">QUESTS AND ITEMS</div>${o.adv.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/adventure/${id}`, 'Open quests')}`;
+      if (k === 'adv') {
+        // Only what's still going: finished quests live on the Quests page.
+        const side = (chat.quests || []).filter((q) => q.state === 'open');
+        const items = chat.items || [];
+        const main = mainOpen(chat) ? `<div class="act-k">MAIN QUEST</div>${questLineHTML(chat, { color: ix ? null : ch.line?.color, cls: 'ql-card', ground: '#CCCCCC', short: true })}` : '';
+        const sides = side.length ? `<div class="act-k act-hk">SIDE QUESTS · ${side.length}</div>${side.slice(0, 3).map((q) => `<div class="act-r"><span><b class="act-n">${esc(q.title)}</b>${q.twist ? ' <em class="q-tw">Twist</em>' : ''}</span></div>`).join('')}${side.length > 3 ? `<p class="act-more">and ${side.length - 3} more</p>` : ''}` : '';
+        const carry = items.length ? `<div class="act-k act-hk">YOU CARRY</div><div class="act-chips">${items.slice(0, 8).map((i) => `<span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ''}</span>`).join('')}</div>` : '';
+        const none = !main && !sides && !carry ? `<div class="act-k">QUESTS</div><b>Nothing going on yet</b><p>Quests and things you pick up appear here as the story sets them.</p>` : '';
+        return none + main + sides + carry + go(`#/adventure/${id}`, 'Open quests');
+      }
       if (k === 'memory') return `<div class="act-k">REMEMBERED</div>${o.memory.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/memory/${id}`, 'Open Memory')}`;
       if (k === 'chapter') return `<div class="act-k">NEW CHAPTER</div><b>${esc(o.chapter.at(-1).text)}</b><button type="button" class="act-go press" data-chapgo="${esc(o.chapter.at(-1).id)}">Go to the chapter</button>`;
       if (k === 'stations') return `<div class="act-k">NEW STATIONS</div>${o.stations.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/route/${id}`, 'Open the route map')}`;
@@ -1532,7 +1541,7 @@ export async function chatView(id, focusId = null) {
         const card = root.querySelector('#actCard');
         card.innerHTML = cardHTML(b, o);
         card.hidden = !card.innerHTML;
-        card.querySelector('a,button')?.focus({ preventScroll: true });
+        card.querySelector('summary, a, button')?.focus({ preventScroll: true });
       };
       setTimeout(() => dr.querySelector('.act-tile')?.focus({ preventScroll: true }), 120);
     }
@@ -2806,7 +2815,7 @@ export async function chatView(id, focusId = null) {
       }, 58);
     }
     function movesHTML(m, i) {
-      if (!advOn(chat) || !m.moves?.length || m.movesAlt !== m.alt || i !== chat.messages.length - 1) return '';
+      if (!movesOn(chat) || !m.moves?.length || m.movesAlt !== m.alt || i !== chat.messages.length - 1) return '';
       return `<div class="mv" role="group" aria-label="Suggested moves" data-for="${m.id}">${m.moves
         .map((x, k) => `<button type="button" class="mv-b press" data-move="${k}"><span class="mv-n" aria-hidden="true">${k + 1}</span><span class="mv-t">${esc(x.text)}</span>${x.risky ? '<span class="mv-d">d20</span>' : ''}${x.risky ? '<span class="vh">, risky: rolls a d20</span>' : ''}</button>`)
         .join('')}</div>`;

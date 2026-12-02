@@ -40,6 +40,8 @@ function transcript(chat, from, to, cast, persona) {
   return chat.messages
     .slice(from, to)
     .map((m, k) => {
+      // A twist is a sudden event: shown so Adventure mode can tell if it opened a lasting thread.
+      if (m.dir === 'twist' && m.twist?.title) return `[#${from + k + 1}] (twist) ${str(m.twist.title)}: ${str(m.twist.text).slice(0, 300)}`;
       if (m.dir) return '';
       const t = named(textOf(m), cast.find((p) => p.id === m.speaker) || cast[0], you, persona).replace(/\s+\n/g, '\n').trim();
       return t ? `[#${from + k + 1}] ${speakerName(m, cast, you)}: ${t.slice(0, 1400)}` : '';
@@ -133,7 +135,7 @@ async function readPart({ chat, cast, persona, conn, signal, a, b }) {
     mapAsk() +
     chaptersAsk(chat) +
     factsAsk(you);
-  return helperJson(conn, 'track', { system, messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: (cast.length > 1 ? 2000 : 1400) + (advOn(chat) ? 300 : 0) + 80 + 360, temperature: 0.4, signal });
+  return helperJson(conn, 'track', { system, messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: (cast.length > 1 ? 2000 : 1400) + (advOn(chat) ? 450 : 0) + 80 + 360, temperature: 0.4, signal });
 }
 
 const pick = (b) => ({ trust: b.trust, affection: b.affection, tension: b.tension, view: b.view || '' });
@@ -171,7 +173,7 @@ function apply(chat, res, cast, a, b, out, whole = false) {
     if (m) out.place = m;
   }
   // Adventure mode: quests and items.
-  if (advOn(chat) && !whole && (res?.quests || res?.items)) {
+  if (advOn(chat) && !whole && (res?.main || res?.quests || res?.items)) {
     const a = applyAdv(chat, res, lastId);
     if (a.length) (out.adv ||= []).push(...a);
   }
@@ -329,7 +331,7 @@ function demoRead(chat, a, b, cast) {
     time: { minutes: 20, weather: '' },
     ...(!(chat.chapters || []).length ? { chapter_one: 'The First Evening' } : {}),
     ...(lastAi && words ? { facts: [{ text: `${p.name} said: ${words}.`, about: p.name }] } : {}),
-    ...(advOn(chat) && !(chat.quests || []).length ? { quests: [{ title: 'Find out what’s wrong', state: 'open', note: 'Something is bothering them.' }], items: [{ name: 'Old key', change: 1, note: 'found under the counter' }] } : {}),
+    ...(advOn(chat) && !(chat.quests || []).length ? { main: chat.main?.title ? { step: 'Getting to know each other', state: 'open' } : {}, quests: [{ title: 'Find out what’s wrong', state: 'open', note: 'Something is bothering them.' }], items: [{ name: 'Old key', change: 1, note: 'found under the counter' }] } : {}),
     ...(cast.length > 1 ? { ties: [{ from: cast[0].name, to: cast[1].name, warmth: (chat.ties?.[cast[0].id + '>' + cast[1].id]?.warmth ?? 20) + 5, word: 'friend', why: 'shared a laugh' }, { from: cast[1].name, to: cast[0].name, warmth: (chat.ties?.[cast[1].id + '>' + cast[0].id]?.warmth ?? -10) - 3, word: 'wary', why: 'not sure about her yet' }] } : {}),
     bonds: [{ who: p.name, trust: (prev?.trust ?? 30) + 4, affection: (prev?.affection ?? 20) + 2, tension: Math.max(0, (prev?.tension ?? 15) - 1), view: `${p.name} is getting used to having you around.`, why: 'you kept the conversation going' }],
   };

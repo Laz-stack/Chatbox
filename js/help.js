@@ -56,7 +56,7 @@ export const INDEX = [
   { kind: 'chat', t: 'Bonds', where: CHAT, ic: 'heart', w: 'relationship feelings trust affection', go: (id) => `#/bonds/${id}` },
   { kind: 'chat', t: 'Diary', where: CHAT, ic: 'edit', w: 'private entries journal', go: (id) => `#/diary/${id}` },
   { kind: 'chat', t: 'World map', where: CHAT, ic: 'mappin', w: 'places location where we are', go: (id) => `#/map/${id}` },
-  { kind: 'chat', t: 'Quests and items (Adventure mode)', where: CHAT, ic: 'dice', w: 'adventure d20 dice quests inventory suggested moves', go: (id) => `#/adventure/${id}` },
+  { kind: 'chat', t: 'Quests and items (Adventure mode)', where: CHAT, ic: 'flag', w: 'adventure main quest side quests items inventory d20 dice suggested moves', go: (id) => `#/adventure/${id}` },
   { kind: 'chat', t: 'Memory and notes', where: CHAT, ic: 'spark', w: 'memory book summary pinned notes facts remember', go: (id) => `#/memory/${id}` },
   { kind: 'chat', t: 'Final prompt', where: CHAT, ic: 'receipt', w: 'what is sent tokens prompt', go: (id) => `#/final/${id}` },
   { kind: 'chat', t: 'Chapters', where: CHAT, ic: 'book', w: 'chapter arcs' },
@@ -100,7 +100,7 @@ export const GUIDES = [
   {
     id: 'story', t: 'Story tools', sub: 'Route map, Bonds, Quests, World map, Memory', ic: 'route', y: 'Keeping track of the story',
     p: 'Each chat keeps its own story: where you’ve been, how the characters feel, what they remember. Open them from ⋯ in the chat.',
-    steps: ['Route map: the moments that mattered. Turn on Track the story there and it fills itself every couple of replies.', 'Bonds and Diary: how each character feels about you, and their private entries.', 'World map and Story time: where you are and when.', 'Quests and items: turn on Adventure mode for suggested moves and a d20.', 'Memory and notes: the summary, lasting facts, and notes sent with every reply.'],
+    steps: ['Route map: the moments that mattered. Turn on Track the story there and it fills itself every couple of replies.', 'Bonds and Diary: how each character feels about you, and their private entries.', 'World map and Story time: where you are and when.', 'Quests and items: turn on Adventure mode to keep the main quest (read from the card), side quests and what you carry, in the side drawer too. Dice rolls and suggested moves are switches there.', 'Memory and notes: the summary, lasting facts, and notes sent with every reply.'],
   },
   {
     id: 'sync', t: 'Sync and backup', sub: 'Keep everything on every device', ic: 'restart', y: 'Your data, safe and everywhere',
