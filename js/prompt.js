@@ -13,19 +13,48 @@ import { PROVIDERS } from './providers.js';
 import { compileSheet } from './blueprint.js';
 
 // Reply length (Depot › Reply style): Short, Normal (as prompted), Long, or the slider, 1 to 10.
-// Each slider level: a name, a word range and a shape. 10 is a full chapter, up to 3000 words.
+// Each slider level is a ceiling: a name, the most words a reply may have, and its rough shape.
 export const LENGTHS = [
-  ['Very short', 20, 40, 'one or two sentences'],
-  ['Short', 40, 80, 'two to four sentences'],
-  ['Brief', 80, 150, 'one or two paragraphs'],
-  ['Medium', 150, 250, 'two or three paragraphs'],
-  ['Normal', 250, 400, 'three to five paragraphs'],
-  ['Full', 400, 600, 'five to seven paragraphs'],
-  ['Long', 600, 900, 'a long scene of seven to ten paragraphs'],
-  ['Very long', 900, 1400, 'a long scene of many paragraphs'],
-  ['Chapter', 1400, 2000, 'a chapter-length scene'],
-  ['Epic', 2000, 3000, 'a full chapter'],
+  ['Very short', 40, 'one to three sentences'],
+  ['Short', 80, 'a short paragraph or two'],
+  ['Brief', 150],
+  ['Medium', 250],
+  ['Normal', 400],
+  ['Full', 600],
+  ['Long', 900],
+  ['Very long', 1400],
+  ['Chapter', 2000],
+  ['Epic', 3000],
 ];
+// Words as a reader counts them (a dash between words splits them).
+export const countWords = (s) => (String(s || '').replace(/[—–]/g, ' ').match(/\S+/g) || []).length;
+// Hard cap (on unless turned off): the most words the app lets a slider reply have, or 0.
+export function capWords(rs = {}) {
+  const len = lengthOf(rs);
+  return len.mode === 'custom' && rs.cap !== false ? LENGTHS[len.level - 1][1] : 0;
+}
+// Cut a reply back to at most n words, ending on the last full sentence (or paragraph) inside the
+// limit, with any open *italics* or "quote" closed again.
+export function trimToWords(s, n) {
+  s = String(s || '');
+  const flat = s.replace(/[—–]/g, ' ');
+  const re = /\S+/g;
+  let k = 0;
+  let end = -1;
+  let m;
+  while ((m = re.exec(flat))) if (++k === n) end = m.index + m[0].length;
+  if (k <= n) return s;
+  const head = s.slice(0, end);
+  let cut = 0;
+  const stop = /[.!?…](?:["”’*_)\]]*)(?=\s|$)|\n\s*\n/g;
+  while ((m = stop.exec(head))) cut = m[0].startsWith('\n') ? m.index : m.index + m[0].length;
+  let out = cut > head.length * 0.3 ? head.slice(0, cut) : head.replace(/\s+\S*$/, '') + '…';
+  out = out.trimEnd();
+  if (((out.match(/\*/g) || []).length) % 2) out += '*';
+  if (((out.match(/"/g) || []).length) % 2) out += '"';
+  if ((out.match(/“/g) || []).length > (out.match(/”/g) || []).length) out += '”';
+  return out;
+}
 const MODES = ['short', 'normal', 'long', 'custom'];
 // The length choice in use. Settings saved by the earlier slider-only version carry over.
 export function lengthOf(rs = {}) {
@@ -100,9 +129,9 @@ export function buildPrompt({ char, chat, conn, settings, persona, upto = null, 
   if (len.mode === 'long') style.push('Write long, rich replies: three to five paragraphs with sensory detail, body language and inner thoughts, about 250 to 400 words. This overrides any shorter length limit above.'), remind.push('long, 250 to 400 words');
   if (len.mode === 'custom') {
     const lv = len.level;
-    const [, a, b, shape] = LENGTHS[lv - 1];
-    const extra = lv <= 2 ? ' No long descriptions.' : lv >= 6 ? ` Fill it with sensory detail, body language, inner thoughts and dialogue, and keep the scene moving instead of repeating itself.${lv >= 8 ? ' Do not stop early.' : ''}` : '';
-    style.push(`Reply length: about ${a} to ${b} words (${shape}).${extra} Stay inside this range. This overrides any other length guidance above.`), remind.push(`${a} to ${b} words`);
+    const [, max, shape] = LENGTHS[lv - 1];
+    const extra = lv <= 2 ? ' No long descriptions.' : lv >= 6 ? ' Use the room for sensory detail, body language, inner thoughts and dialogue.' : '';
+    style.push(`Reply length: at most ${max} words${shape ? ` (${shape})` : ''}.${extra} Earlier replies in this chat may be longer; do not match them. Bring the moment to a natural stopping point within the limit. This overrides any other length guidance above.`), remind.push(`at most ${max} words, however long earlier replies were`);
   }
   if (rs.person === 'first' && !isScene) style.push(`Write ${storyName(char)}'s actions and narration in first person ("I smile"), even if earlier messages use third person. This overrides other guidance above.`), remind.push('first person');
   if (rs.person === 'third' && !isScene) style.push(`Write ${storyName(char)}'s actions and narration in third person ("${storyName(char)} smiles"), even if earlier messages use first person. This overrides other guidance above.`), remind.push('third person');

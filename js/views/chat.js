@@ -5,11 +5,13 @@ import { replyStyleSheet } from './settings.js';
 import { textPrefs, nameColor } from '../textstyle.js';
 import { STEER, parseScene, splitTurn, hasCastLines, resolveSpeaker, passengersIn, demoScene } from '../scene.js';
 import { complete, PROVIDERS } from '../providers.js';
-import { buildPrompt, LENGTHS, lengthOf } from '../prompt.js';
+import { buildPrompt, LENGTHS, lengthOf, capWords, countWords, trimToWords } from '../prompt.js';
 // Room for the reply: never less than the connection's own limit, more when the length asks for it.
 const replyRoom = (conn) => {
   const len = lengthOf(S.settings.replyStyle);
-  const need = len.mode === 'long' ? 1000 : len.mode === 'custom' ? Math.ceil(LENGTHS[len.level - 1][2] * 1.5) + 200 : 0;
+  // About 1.5 tokens a word for roleplay text, plus headroom for a thinking model's hidden reasoning
+  // (some providers count it in the same limit). With the hard cap the app stops at the word limit itself.
+  const need = len.mode === 'long' ? 1000 : len.mode === 'custom' ? Math.ceil(LENGTHS[len.level - 1][1] * 1.5) + 1024 : 0;
   return need > (conn.maxTokens || 600) ? need : conn.maxTokens;
 };
 import { shouldSummarize, summarize } from '../memory.js';
@@ -1125,6 +1127,9 @@ export async function chatView(id, focusId = null) {
       let text = prev;
       let first = true;
       let error = null;
+      // Hard cap: stop the reply once it passes the slider level's word limit, then trim it back.
+      const capW = capWords(S.settings.replyStyle);
+      let capped = false;
       const mt = meter();
       // What the model thinks before answering: a pill above the reply ("Thinking… 4s", then
       // "Thought for 12s"), its text inside.
@@ -1169,13 +1174,22 @@ export async function chatView(id, focusId = null) {
             target.alts[target.alt] = text;
             rd.push(d);
             if (stick) toBottom();
+            if (capW && !capped && countWords(text.slice(prev.length)) > capW) {
+              capped = true;
+              ctl?.abort();
+            }
           },
         });
       } catch (e) {
-        if (e.name !== 'AbortError') error = e;
+        if (e.name !== 'AbortError' && !capped) error = e;
       }
       ctl = null;
       cancelAnimationFrame(raf);
+      if (capW && text.length > prev.length) {
+        const part = text.slice(prev.length);
+        const cut = trimToWords(part, capW);
+        if (cut !== part) text = prev + cut;
+      }
       if (destroyed) return save();
 
       if (!text.trim() || (error && text === prev)) {

@@ -42,7 +42,7 @@ const MODE_NAMES = { short: 'Short', normal: 'Normal', long: 'Long' };
 const styleSummary = () => {
   const rs = S.settings.replyStyle || {};
   const len = lengthOf(rs);
-  const l = len.mode === 'custom' ? `Length ${len.level}/10 (${LENGTHS[len.level - 1][0].toLowerCase()})` : `${MODE_NAMES[len.mode] || 'Normal'} length`;
+  const l = len.mode === 'custom' ? `Length ${len.level}/10 (up to ${LENGTHS[len.level - 1][1].toLocaleString()} words${rs.cap !== false ? ', hard cap' : ''})` : `${MODE_NAMES[len.mode] || 'Normal'} length`;
   return `${l} · ${rs.person === 'first' ? 'first person' : rs.person === 'third' ? 'third person' : 'point of view as written'}${rs.format === 'written' ? ' · formatting as written' : ''}`;
 };
 // How characters write: length, point of view and formatting. "Normal" and "As written" leave it to your prompts.
@@ -51,7 +51,10 @@ export function replyStyleSheet(onDone) {
   const len0 = lengthOf(rs);
   rs.length = len0.mode === 'none' ? 'normal' : len0.mode;
   rs.level = len0.level;
-  const lenText = (v) => `${LENGTHS[v - 1][0]} · about ${LENGTHS[v - 1][1].toLocaleString()}–${LENGTHS[v - 1][2].toLocaleString()} words`;
+  rs.cap = rs.cap !== false;
+  const most = (v) => LENGTHS[v - 1][1].toLocaleString();
+  const lenText = (v) => `${LENGTHS[v - 1][0]} · up to ${most(v)} words`;
+  const capSub = (v, on) => (on ? `Stops at ${most(v)} words and trims back to the last full sentence` : 'Off: the limit is only asked for, and models often run over');
   const pct = (v) => ((v - 1) / 9) * 100;
   const edge = (v) => (sh) => sh.querySelectorAll('[data-lstep]').forEach((b) => (b.disabled = (+b.dataset.lstep < 0 && v <= 1) || (+b.dataset.lstep > 0 && v >= 10)));
   const seg = (name, opts) =>
@@ -73,7 +76,8 @@ export function replyStyleSheet(onDone) {
           <button type="button" class="kr-end press" data-lstep="1" aria-label="Longer">+</button></div>
         <div class="rl-marks" aria-hidden="true"><span style="left:0%">${LENGTHS[0][0]}</span><span style="left:${pct(5)}%">${LENGTHS[4][0]}</span><span style="left:100%">${LENGTHS[9][0]}</span></div>
         <p class="rl-now" id="rlNow">${lenText(rs.level)}</p>
-        <details class="rl-all"><summary>All 10 levels</summary><div class="rl-list" role="group" aria-label="Pick a level">${LENGTHS.map(([n, lo, hi], i) => `<button type="button" class="press" data-lv="${i + 1}" aria-pressed="${rs.level === i + 1}"><b class="num">${i + 1}</b><span>${n}</span><small>${lo.toLocaleString()}–${hi.toLocaleString()} words</small></button>`).join('')}</div></details>
+        <div class="trow rl-cap"><div><div class="trow-t">Hard cap</div><div class="trow-s" id="rlCapS">${capSub(rs.level, rs.cap)}</div></div>${sw('rlCap', rs.cap, 'Hard cap')}</div>
+        <details class="rl-all"><summary>All 10 levels</summary><div class="rl-list" role="group" aria-label="Pick a level">${LENGTHS.map(([n, max], i) => `<button type="button" class="press" data-lv="${i + 1}" aria-pressed="${rs.level === i + 1}"><b class="num">${i + 1}</b><span>${n}</span><small>up to ${max.toLocaleString()} words</small></button>`).join('')}</div></details>
         <p class="fhint" style="margin-top:6px">The longest levels need a model that can write that much in one reply; the reply’s token room grows to match.</p></div>
       <div class="field" style="margin-top:16px"><div class="flabel"><span>Point of view</span></div>${seg('person', [['written', 'As written', 'Follow the character'], ['third', 'Third', '“She smiles.”'], ['first', 'First', '“I smile.”']])}</div>
       <div class="field" style="margin-top:16px"><div class="flabel"><span>Formatting</span></div>${seg('format', [['asterisks', 'Asterisks', '*Actions*, “speech”'], ['written', 'As written', 'The model’s own style']])}</div>
@@ -90,10 +94,16 @@ export function replyStyleSheet(onDone) {
         sh.querySelector('#rlFill').style.width = `${pct(v)}%`;
         sh.querySelector('#rlNow').textContent = lenText(v);
         sh.querySelectorAll('[data-lv]').forEach((x) => x.setAttribute('aria-pressed', +x.dataset.lv === v));
+        sh.querySelector('#rlCapS').textContent = capSub(v, rs.cap);
         edge(v)(sh);
         save();
       };
       edge(rs.level)(sh);
+      bindSwitch(sh.querySelector('#rlCap'), (on) => {
+        rs.cap = on;
+        sh.querySelector('#rlCapS').textContent = capSub(rs.level, on);
+        save();
+      });
       rng.addEventListener('input', () => setLevel(+rng.value));
       sh.addEventListener('click', (e) => {
         const st = e.target.closest('[data-lstep]');
