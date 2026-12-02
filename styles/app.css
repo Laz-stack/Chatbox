@@ -3338,3 +3338,7 @@ html.book-open { overflow: hidden; }
 .bv-x:focus-visible, .bv-nav:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .chat .hold-pill { position: fixed !important; left: 50%; top: auto; right: auto; width: auto; z-index: 40; }
 .bubble .bk-chip { width: fit-content; align-self: flex-start; }
+.bv-nav.prev svg { rotate: 180deg; }
+.bv-x svg { width: 18px; height: 18px; }
+.hold-pill .hp-dn { display: inline-flex; margin-left: 2px; }
+.hold-pill .hp-dn svg { rotate: 90deg; width: 14px; height: 14px; }

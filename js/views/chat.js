@@ -23,7 +23,7 @@ import { advOn, diceOn, movesOn, mainOpen, questLineHTML, nextMainQuest, takeMai
 import { openTwistSheet, drawTwists, twistNote, optsOf, autoDue, markTwist, twistOfferHTML } from '../twist.js';
 import { hereOf, untravel } from '../worldmap.js';
 import { GAMES, detectGame, openGame, openGamePicker, gameNote } from '../minigames.js';
-import { splitWalls } from '../readable.js';
+import { splitWalls, splitPieces } from '../readable.js';
 import { openBook, closeBook } from '../bookview.js';
 import { sttSupported, listen, speakParts, stopParts } from '../voice.js';
 import { voiceSheet } from './voicesheet.js';
@@ -318,10 +318,13 @@ export async function chatView(id, focusId = null) {
     let streamingId = null; // a reply being rewritten: no cards until it's done
     // A translated message shows its translation (the AI is always sent the original).
     const trOf = (m) => (m.tr && m.tr.alt === (m.alt || 0) && m.tr.src === textOf(m).length ? m.tr : null);
-    // What a message shows: its translation if on, and long replies broken up (reading 3A, screen only).
+    // What a message shows: its translation if on. Long replies are broken up on screen only (reading
+    // 3A): in the bubbles layout here, in Story inside sceneParts, after each line's speaker is known.
+    const rawBody = (m) => (m.trOn && trOf(m) ? trOf(m).text : textOf(m));
+    const splitOn = () => textPrefs().split !== false;
     const bodyOf = (m) => {
-      const t = m.trOn && trOf(m) ? trOf(m).text : textOf(m);
-      return m.role === 'assistant' && !m.dir && m.id !== streamingId && textPrefs().split !== false ? splitWalls(t) : t;
+      const t = rawBody(m);
+      return !story && m.role === 'assistant' && !m.dir && m.id !== streamingId && splitOn() ? splitWalls(t) : t;
     };
     const trPill = (m, i) => {
       const t = trOf(m);
@@ -335,7 +338,7 @@ export async function chatView(id, focusId = null) {
       if (!m || !el) return;
       openBook({ msgEl: el, title: ix ? speakerOf(m).name : ch.name, words: countWords(bodyOf(m)) });
     }
-    const choicesOf = (m) => (textPrefs().choices && m.role === 'assistant' && !m.dir && m.id !== streamingId ? parseChoices(bodyOf(m)) : null);
+    const choicesOf = (m) => (textPrefs().choices && m.role === 'assistant' && !m.dir && m.id !== streamingId ? parseChoices(rawBody(m)) : null);
     const isLive = (i) => i === chat.messages.length - 1;
     // One block's markup; data-k lets the streamer update a block in place instead of rebuilding it.
     function blockHTML(r, text, { by = false, save = false } = {}) {
@@ -359,6 +362,7 @@ export async function chatView(id, focusId = null) {
     }
     function sceneParts(text, m, streaming = false) {
       const shown = new Set();
+      const split = splitOn() && m?.role === 'assistant';
       // A Take-turns reply has one known speaker: split it into narration and that speaker's lines.
       // Unless the text itself names the cast ("Sina: …"), e.g. a reply first written in Take turns and regenerated as a scene.
       // One-on-one: everything with speech is the character's; plain prose is narration.
@@ -366,8 +370,9 @@ export async function chatView(id, focusId = null) {
       // A One narrator card: who says each line, as the Helper read it after the reply (by line order).
       const said = !ix && ch.narrator ? m?.lineWho?.[m.alt || 0] || null : null;
       let sayN = 0;
-      return blocks.map((b) => {
-        if (b.kind === 'narr') return blockHTML({ kind: 'narr' }, b.text);
+      return blocks.flatMap((b) => {
+        const ps = split ? splitPieces(b.text) : null;
+        if (b.kind === 'narr') return ps ? ps.map((p) => blockHTML({ kind: 'narr' }, p.text)) : blockHTML({ kind: 'narr' }, b.text);
         const r = ix ? resolveSpeaker(b.name, ix.people, me().name) : { kind: 'line', who: ch };
         if (said) {
           const name = String(said[sayN] || '').trim().toLowerCase();
@@ -382,6 +387,8 @@ export async function chatView(id, focusId = null) {
           save = !!pe && !pe.line && pe.first === m.id && !shown.has(key);
           shown.add(key);
         }
+        // Broken up after the speaker is known: their lines keep their tag; narration between them is narration.
+        if (ps) return ps.map((p, k) => (p.say ? blockHTML(r, p.text, { save: save && k === ps.findIndex((x) => x.say) }) : blockHTML({ kind: 'narr' }, p.text)));
         return blockHTML(r, b.text, { save });
       });
     }
@@ -453,7 +460,7 @@ export async function chatView(id, focusId = null) {
       return `<div class="${cls}${m.star || m.quotes?.length ? ' starred' : ''}" data-i="${i}" data-id="${m.id}">${avatarTile(sp, 30, { expr: m.mood || 'happy', radius: 10, cls: 'msg-av' })}<div class="msg-col">${thinkHTML(m)}<div class="bubble" tabindex="0" aria-describedby="msgHint">${ribbon(m)}${tag}${trPill(m, i)}${bookChip(m, i)}${(() => {
         const cx = choicesOf(m);
         const nm = (t) => named(t, sp, 'you', me());
-        return enhance(formatMessage(showAi(nm(cx ? cx.body : bodyOf(m))))) + (cx ? choicesHTML(cx.items.map((x) => ({ ...x, text: nm(x.text), after: nm(x.after) })), isLive(i)) : '');
+        return enhance(formatMessage(showAi(nm(cx ? (splitOn() ? splitWalls(cx.body) : cx.body) : bodyOf(m))))) + (cx ? choicesHTML(cx.items.map((x) => ({ ...x, text: nm(x.text), after: nm(x.after) })), isLive(i)) : '');
       })()}${star}</div>${picsHTML(m)}${chronHTML(m)}${toolsHTML(m, i)}</div></div>${movesHTML(m, i)}`;
     }
     function renderAll() {
@@ -1055,12 +1062,14 @@ export async function chatView(id, focusId = null) {
     // Reading 4A: everything above the newest reply fades back while you read it. Scrolling up into an
     // older message (or tapping one) brings them all back; a new reply starts it again.
     let focusPaused = false;
+    let sentAt = 0; // you just sent a line: the screen is still on its way down to it
     let focusLast = -1;
     function markPast() {
       let last = -1;
       chat.messages.forEach((m, i) => m.role === 'assistant' && !m.dir && !m.error && (last = i));
       if (last !== focusLast) (focusLast = last), (focusPaused = false);
-      log.querySelectorAll('.msg[data-i]').forEach((x) => x.classList.toggle('past', +x.dataset.i < last));
+      // Only the few right above it: anything further up is off screen while the fade shows anyway.
+      log.querySelectorAll('.msg[data-i]').forEach((x) => x.classList.toggle('past', +x.dataset.i < last && +x.dataset.i >= last - 8));
       focusNow();
     }
     function focusNow() {
@@ -1071,6 +1080,21 @@ export async function chatView(id, focusId = null) {
       // On while the newest reply fills the lower part of the screen (you're reading it).
       log.classList.toggle('focus-on', !!(on && r && r.top < box.top + box.height * 0.62));
     }
+    // The first block of a message that's on screen, and a way to put it back where it was.
+    function keepPlace(msgEl) {
+      if (!msgEl) return null;
+      const lt = log.getBoundingClientRect().top + (Number.parseFloat(chatEl.style.getPropertyValue('--topov')) || 0);
+      const kids = [...msgEl.querySelectorAll('.bubble > *')];
+      const k = kids.findIndex((x) => x.getBoundingClientRect().bottom > lt);
+      if (k < 0) return null;
+      const text = kids[k].textContent.trim().slice(0, 40);
+      const off = kids[k].getBoundingClientRect().top;
+      return () => {
+        const el2 = log.querySelector(`.msg[data-i="${msgEl.dataset.i}"]`);
+        const now = [...(el2?.querySelectorAll('.bubble > *') || [])].find((x) => x.textContent.trim().slice(0, 40) === text) || el2?.querySelectorAll('.bubble > *')[k];
+        if (now) log.scrollTop += now.getBoundingClientRect().top - off;
+      };
+    }
     function holdPill(msgEl, words, done) {
       const pill = root.querySelector('#holdPill');
       if (!pill) return;
@@ -1078,7 +1102,7 @@ export async function chatView(id, focusId = null) {
       if (done && !below) return void (pill.hidden = true);
       pill.hidden = false;
       pill.classList.toggle('done', !!done);
-      pill.innerHTML = done ? `Done · ${fmtNum(words)} words · ↓ to the end` : `<i aria-hidden="true"></i>Still writing · ${fmtNum(words)} words ↓`;
+      pill.innerHTML = done ? `Done · ${fmtNum(words)} words · to the end<span class="hp-dn" aria-hidden="true">${icon('chev', 14)}</span>` : `<i aria-hidden="true"></i>Still writing · ${fmtNum(words)} words<span class="hp-dn" aria-hidden="true">${icon('chev', 14)}</span>`;
       pill.setAttribute('aria-label', done ? `Reply finished, ${words} words. Jump to the end.` : `Still writing, ${words} words so far. Jump to the newest line.`);
     }
     const toBottom = (smooth = false) => log.scrollTo({ top: log.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
@@ -1171,19 +1195,21 @@ export async function chatView(id, focusId = null) {
         : new StreamRenderer(bubble, caret, proseOn());
       if (story && prev) paintScene(bubble, prev, caret, target);
       if (!story && mode === 'continue' && /\*/.test(prev) && (prev.match(/\*/g) || []).length % 2) rd.inAct = !rd.inAct, rd.open();
-      toBottom();
       // Owner pick (reading 1A): the screen follows the new reply only until its first line reaches the
-      // top, then holds there so you read down at your own pace. A pill says more is still coming.
+      // top, then holds there so you read down at your own pace. A pill says more is still coming. If you
+      // were reading further up (or another reply is still on screen), it doesn't pull you down at all.
       const holdOn = textPrefs().holdTop !== false;
+      const near = nearBottom() || Date.now() - sentAt < 3000;
       delete log.dataset.follow;
       root.querySelector('#holdPill').hidden = true;
-      let held = false;
+      let held = holdOn && !near;
+      if (!held) toBottom();
       let pillAt = 0;
       const holdLine = () => (Number.parseFloat(chatEl.style.getPropertyValue('--topov')) || 0) + 10;
-      const follow = () => {
-        if (!holdOn) return void (nearBottom() && toBottom());
+      const follow = (stick) => {
+        if (!holdOn) return void (stick && toBottom());
         if (held) return;
-        if (mode === 'continue') return void (held = true);
+        if (mode === 'continue' || !stick) return void (held = true);
         const top = el.getBoundingClientRect().top - log.getBoundingClientRect().top;
         if (top > holdLine()) return toBottom();
         held = true;
@@ -1244,10 +1270,12 @@ export async function chatView(id, focusId = null) {
             target.alts[target.alt] = text;
             rd.push(d);
             if (holdOn && log.dataset.follow) {
-              toBottom();
+              // Following after a tap on the pill, until you scroll up again.
+              if (stick) toBottom();
+              else delete log.dataset.follow;
               root.querySelector('#holdPill').hidden = true;
             } else if (holdOn) {
-              follow();
+              follow(stick);
               if (held && Date.now() - pillAt > 300) (pillAt = Date.now()), holdPill(el, countWords(text.slice(prev.length)), false);
             } else if (stick) toBottom();
             if (capW && !capped && countWords(text.slice(prev.length)) > capW) {
@@ -1296,7 +1324,11 @@ export async function chatView(id, focusId = null) {
         const mood = detectMood(text);
         const moodChanged = mood !== target.mood;
         target.mood = mood;
+        // Held: keep the line you're reading in place while the finished reply is drawn again
+        // (broken-up paragraphs, the Read as book button).
+        const anchor = held ? keepPlace(log.querySelector(`.msg[data-i="${idx}"]`)) : null;
         rerenderMsg(idx);
+        anchor?.();
         if (moodChanged && !reducedMotion()) log.querySelector(`.msg[data-i="${idx}"] .msg-av`)?.classList.add('bump');
         if (S.settings.readAloud && !vm.on) speakReply(target);
         // Fares: what this journey cost. OpenRouter says what it billed; otherwise tokens (the
@@ -1437,6 +1469,7 @@ export async function chatView(id, focusId = null) {
 
     // `text`: send this instead of the composer (a picked move), leaving any draft in place.
     async function send(risky = false, text = null) {
+      sentAt = Date.now();
       const t = (text ?? input.value).trim();
       if (!t || busy) return;
       stopParts();

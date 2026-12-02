@@ -2,6 +2,7 @@
 // colour and grain; the reply is laid out in pages (CSS columns) and turned with a tap on the right
 // or left, a swipe, or the arrow keys. ✕, Escape, Back or a swipe down closes it.
 import { esc, reducedMotion } from './util.js';
+import { icon } from './ui.js';
 
 let open = null;
 
@@ -10,7 +11,7 @@ export function openBook({ msgEl, title, words }) {
   const bubble = msgEl.querySelector('.bubble');
   if (!bubble) return;
   const body = bubble.cloneNode(true);
-  body.querySelectorAll('.bk-chip, .tr-pill, .star-b, .caret, .rib, .spk-tag, .choices').forEach((x) => x.remove());
+  body.querySelectorAll('.bk-chip, .tr-pill, .star-b, .caret, .rib, .spk-tag, .choices, .scn-save').forEach((x) => x.remove());
   body.removeAttribute('tabindex');
   body.removeAttribute('aria-describedby');
   body.removeAttribute('style');
@@ -21,13 +22,19 @@ export function openBook({ msgEl, title, words }) {
   view.setAttribute('role', 'dialog');
   view.setAttribute('aria-modal', 'true');
   view.setAttribute('aria-label', `Reading: ${title}`);
-  view.innerHTML = `<div class="bv-top"><button type="button" class="bv-x press" aria-label="Close the book">✕</button><div class="bv-t"><b>${esc(title)}</b><small>Reply · ${words.toLocaleString()} words</small></div></div>
+  view.innerHTML = `<div class="bv-top"><button type="button" class="bv-x press" aria-label="Close the book">${icon('x', 18)}</button><div class="bv-t"><b>${esc(title)}</b><small>Reply · ${words.toLocaleString()} words</small></div></div>
     <div class="bv-frame"><div class="bv-cols"><div class="${esc(msgCls)} bv-msg"></div></div></div>
-    <div class="bv-foot"><button type="button" class="bv-nav press" data-d="-1" aria-label="Previous page">‹</button><span class="bv-dots" aria-hidden="true"></span><span class="bv-n" aria-live="polite"></span><button type="button" class="bv-nav press" data-d="1" aria-label="Next page">›</button></div>`;
+    <div class="bv-foot"><button type="button" class="bv-nav prev press" data-d="-1" aria-label="Previous page">${icon('chev', 20)}</button><span class="bv-dots" aria-hidden="true"></span><span class="bv-n" aria-live="polite"></span><button type="button" class="bv-nav press" data-d="1" aria-label="Next page">${icon('chev', 20)}</button></div>`;
   body.classList.add('bv-body');
   view.querySelector('.bv-msg').appendChild(body);
   document.body.appendChild(view);
   document.documentElement.classList.add('book-open');
+  // Everything behind the book is out of reach (Tab, TalkBack) while it's open.
+  const app = document.getElementById('app');
+  if (app) app.inert = true;
+  // The phone's Back button closes the book, not the chat: the book has its own history step.
+  const TOKEN = Math.random().toString(36).slice(2);
+  history.pushState({ book: TOKEN }, '', location.href);
 
   const frame = view.querySelector('.bv-frame');
   const cols = view.querySelector('.bv-cols');
@@ -53,16 +60,21 @@ export function openBook({ msgEl, title, words }) {
     view.querySelector('.bv-n').textContent = `${page + 1} / ${pages}`;
     view.querySelectorAll('.bv-nav').forEach((b) => (b.disabled = (+b.dataset.d < 0 && page === 0) || (+b.dataset.d > 0 && page === pages - 1)));
   };
-  const close = () => {
+  const shut = () => {
     if (!open) return;
     open = null;
     removeEventListener('keydown', onKey, true);
     removeEventListener('resize', layout);
-    removeEventListener('hashchange', close);
+    removeEventListener('popstate', onPop);
+    removeEventListener('hashchange', shut);
     document.documentElement.classList.remove('book-open');
+    if (app) app.inert = false;
     view.remove();
     back?.focus?.({ preventScroll: true });
   };
+  // ✕, Escape, swipe down: step back out of the book's history entry (which closes it).
+  const close = () => (history.state?.book === TOKEN ? history.back() : shut());
+  const onPop = () => shut();
   const onKey = (e) => {
     if (e.key === 'Escape') return e.preventDefault(), close();
     if (['ArrowRight', 'PageDown', ' '].includes(e.key)) return e.preventDefault(), go(page + 1);
@@ -88,7 +100,8 @@ export function openBook({ msgEl, title, words }) {
   });
   addEventListener('keydown', onKey, true);
   addEventListener('resize', layout);
-  addEventListener('hashchange', close);
+  addEventListener('popstate', onPop);
+  addEventListener('hashchange', shut);
   open = { close };
   (document.fonts?.ready || Promise.resolve()).then(layout);
   layout();
