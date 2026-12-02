@@ -49,7 +49,7 @@ function recent(chat, cast, persona, n = 10) {
   return chat.messages
     .slice(-n)
     .filter((m) => !m.error)
-    .map((m) => (m.dir === 'twist' ? `[Event: ${m.twist?.title}]` : m.dir ? '' : `${m.role === 'user' ? you : cast.find((p) => p.id === m.speaker)?.name || cast[0]?.name || 'Narrator'}: ${named(textOf(m), cast[0], you, persona).slice(0, 900)}`))
+    .map((m) => (m.dir === 'twist' ? `[Event: ${m.twist?.title}]` : m.dir === 'game' ? `[${m.game?.line || 'A mini-game'}]` : m.dir ? '' : `${m.role === 'user' ? you : cast.find((p) => p.id === m.speaker)?.name || cast[0]?.name || 'Narrator'}: ${named(textOf(m), cast[0], you, persona).slice(0, 900)}`))
     .filter(Boolean)
     .join('\n\n');
 }

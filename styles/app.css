@@ -3083,3 +3083,81 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .chat > .act-drawer { top: 50%; bottom: auto; height: auto; max-height: calc(100% - 140px); translate: 0 -50%; border-radius: 30px 0 0 30px; }
 .chat > .act-tab { top: calc(50% - 48px); }
 .chat > .act-card { top: 50%; translate: 0 -50%; max-height: 66%; }
+
+/* mini-games: Browse vibe — blurred picture header, a frosted panel, pill buttons */
+.mg-sheet { padding-top: 0; }
+.mg-hero { position: relative; height: 210px; margin: 0 -20px; overflow: hidden; border-radius: 32px 32px 0 0; background: var(--black); }
+.mg-bg { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); object-fit: cover; filter: blur(24px) brightness(.5); transform: scale(1.1); }
+.mg-pic { position: absolute; left: 50%; top: 26px; width: 104px; height: 104px; margin-left: -52px; border-radius: 50%; overflow: hidden; z-index: 1; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.mg-pic img, .mg-pic > * { width: 100% !important; height: 100% !important; object-fit: cover; object-position: 50% 15%; display: block; border-radius: 50%; }
+.mg-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 35%, rgba(0, 0, 0, .7) 75%, var(--black)); }
+.mg-ht { position: absolute; left: 20px; right: 20px; bottom: 10px; z-index: 2; text-align: center; }
+.mg-k { display: block; font: 700 12px/1 var(--font); letter-spacing: .08em; color: var(--soft, #C8C8C8); }
+.mg-title { margin: 6px 0 0; font: 800 22px/1.1 var(--font); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+.mg-title:focus { outline: none; }
+.mg-box { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding: 18px 16px; border-radius: 28px; background: rgba(236, 236, 236, .06); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.mg-goal { margin: 0; text-align: center; font: 700 14px/1.35 var(--font); color: var(--white); }
+.mg-note { margin: 0; text-align: center; font: 600 13px/1.4 var(--font); color: var(--muted); min-height: 18px; }
+.mg-sub { margin: -2px 0 14px; font: 600 14px/1.4 var(--font); color: var(--muted); }
+.mg-btns { display: flex; gap: 8px; }
+.mg-b { flex: 1; min-height: 52px; padding: 0 18px; border-radius: 26px; background: var(--plate2); color: var(--cream); font: 800 15px/1 var(--font); }
+.mg-b.p { background: var(--cream); color: var(--black); }
+.mg-b:disabled, .mg-easy:disabled { opacity: .4; }
+.mg-easy { align-self: center; min-height: 44px; padding: 0 16px; border-radius: 22px; color: var(--muted); font: 700 13px/1 var(--font); text-decoration: underline; text-underline-offset: 3px; }
+.mg-b:focus-visible, .mg-easy:focus-visible, .mg-lane:focus-visible, .mg-tile:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+/* Twenty-One */
+.mg-row { display: flex; justify-content: space-between; align-items: baseline; font: 700 13px/1 var(--font); color: var(--muted); }
+.mg-row b { font: 800 18px/1 var(--font); color: var(--white); }
+.mg-hand { display: flex; gap: 6px; min-height: 64px; flex-wrap: wrap; }
+.mg-card { width: 46px; height: 64px; border-radius: 9px; background: #F4F1EA; color: #0A0A0A; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 7px; font: 900 16px/1 var(--font); box-shadow: 0 3px 10px rgba(0, 0, 0, .45); animation: mgDeal .25s var(--out) both; }
+.mg-card.r { color: #B3121A; }
+.mg-card small { align-self: flex-end; font-size: 14px; }
+.mg-card.down { background: repeating-linear-gradient(45deg, #3a3a3a 0 6px, #2a2a2a 6px 12px); box-shadow: inset 0 0 0 3px #F4F1EA, 0 3px 10px rgba(0, 0, 0, .45); }
+@keyframes mgDeal { from { opacity: 0; transform: translateY(-10px) rotate(-4deg); } }
+/* Dice */
+.mg-dice { display: flex; justify-content: center; gap: 28px; }
+.mg-dice > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.mg-dice small { font: 700 13px/1 var(--font); color: var(--muted); max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-die { width: 78px; height: 78px; border-radius: 20px; background: #F4F1EA; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 11px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+.mg-die i { width: 13px; height: 13px; border-radius: 50%; background: #0A0A0A; place-self: center; visibility: hidden; }
+.mg-die i.on { visibility: visible; }
+.mg-die.roll { animation: mgShake .42s var(--out); }
+@keyframes mgShake { 25% { transform: rotate(-14deg) scale(.94); } 60% { transform: rotate(10deg); } }
+.mg-tally, .mg-pins { display: flex; justify-content: center; gap: 6px; }
+.mg-tally i, .mg-pins i { width: 26px; height: 8px; border-radius: 4px; background: var(--plate2); }
+.mg-tally i.w, .mg-pins i.ok { background: var(--cream); }
+.mg-tally i.l, .mg-pins i.miss { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
+/* Lockpick, Aim */
+.mg-cv { display: block; margin: 0 auto; max-width: 100%; }
+/* Riddle */
+.mg-rid { margin: 0; font: 700 17px/1.45 var(--font); color: var(--white); text-align: center; text-wrap: pretty; }
+.mg-ans { display: flex; gap: 8px; }
+.mg-in { flex: 1; min-width: 0; min-height: 52px; padding: 0 18px; border-radius: 26px; border: 0; background: var(--plate); color: var(--white); font: 600 16px var(--font); }
+.mg-in:focus { outline: 2px solid var(--yellow); outline-offset: 0; }
+.mg-ans .mg-b { flex: none; }
+/* Chase */
+.mg-track { position: relative; height: 230px; border-radius: 22px; background: rgba(0, 0, 0, .35); overflow: hidden; display: grid; grid-template-columns: repeat(3, 1fr); }
+.mg-lane { border-right: 1px dashed rgba(236, 236, 236, .14); }
+.mg-lane:last-of-type { border-right: 0; }
+.mg-obs { position: absolute; width: 30%; height: 16px; border-radius: 8px; background: var(--muted); transition: top .3s linear; pointer-events: none; }
+.mg-me { position: absolute; bottom: 14px; width: 26px; height: 26px; border-radius: 50%; background: var(--cream); transform: translateX(-50%); transition: left .15s var(--out); pointer-events: none; }
+/* the result */
+.mg-end { margin-top: 12px; text-align: center; animation: riseIn .4s var(--out) both; }
+.mg-res { margin: 0; font: 800 24px/1.1 var(--font); letter-spacing: -.02em; }
+.mg-line { margin: 6px 0 14px; font: 600 14px/1.45 var(--font); color: var(--muted); }
+.mg-back { width: 100%; }
+/* the picker */
+.mg-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mg-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 76px; padding: 14px 18px; border-radius: 26px; background: var(--plate); text-align: left; }
+.mg-tile b { font: 800 16px/1.1 var(--font); color: var(--white); }
+.mg-tile small { font: 600 12px/1.3 var(--font); color: var(--muted); }
+/* the line in the story */
+.game-dir span { font: 800 13px/1.3 var(--font); }
+@media (prefers-reduced-motion: reduce) {
+  .mg-card, .mg-die.roll, .mg-end { animation: none; }
+  .mg-obs, .mg-me { transition: none; }
+}
+.mg-hero { height: 196px; background: radial-gradient(60% 70% at 50% 35%, color-mix(in srgb, var(--mg-c) 45%, transparent), transparent 75%), var(--black); }
+.mg-hero:has(.mg-bg) { background: var(--black); }
+.mg-ph:focus, .mg-title:focus { outline: none; }
+.mg-btns[hidden], .mg-easy[hidden] { display: none; }

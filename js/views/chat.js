@@ -14,6 +14,7 @@ import { readTime } from '../storytime.js';
 import { advOn, roll, RESULT, suggestMoves, advRowText } from '../adventure.js';
 import { openTwistSheet, drawTwists, twistNote, optsOf, autoDue, markTwist, twistOfferHTML } from '../twist.js';
 import { hereOf, untravel } from '../worldmap.js';
+import { GAMES, detectGame, openGame, openGamePicker, gameNote } from '../minigames.js';
 import { sttSupported, listen, speakParts, stopParts } from '../voice.js';
 import { voiceSheet } from './voicesheet.js';
 import { STYLES, picConn, picPrefs, providerName, paint, picSrc, altOf, squareOf, isDemoPics, gcPictures, keepScene, scenesOf, removeScene, perchancePrompt, keepPicture, PERCHANCE_URL, isNm } from '../pictures.js';
@@ -407,6 +408,7 @@ export async function chatView(id, focusId = null) {
       if (m.dir === 'time') return `<p class="scn-dir">${icon('clock', 14)}${esc(m.time || 'Time skip')}</p>`;
       if (m.dir === 'travel') return `<p class="scn-dir">${icon('route', 14)}${esc(m.time || 'Travelled')}</p>`;
       if (m.dir === 'twist') return `<p class="scn-dir twist-dir" data-twline role="button" tabindex="0" aria-label="Station alert: ${esc(m.twist?.title || 'Twist')}. Open the twist history.">${icon('dice', 14)}<span>Station alert · ${esc(m.twist?.title || 'Twist')}</span></p>`;
+      if (m.dir === 'game') return `<p class="scn-dir game-dir">${icon('dice', 14)}<span>${esc(m.game?.title || 'Mini-game')} · ${m.game?.outcome === 'win' ? 'You won' : m.game?.outcome === 'draw' ? 'A draw' : 'You lost'}</span></p>`;
       const label = m.dir === 'away' ? `While you were away · ${awaySpan(m.away?.ms || 0)}` : STEER[m.dir]?.label || 'Direction';
       return `<p class="scn-dir">${icon(m.dir === 'away' ? 'bell' : STEER[m.dir]?.icon || 'chev', 14)}${esc(label)}</p>`;
     }
@@ -845,7 +847,14 @@ export async function chatView(id, focusId = null) {
       if (scroll) toBottom(true);
     }
     const writeChip = () => `<button type="button" class="press" data-chip="write">${icon('edit', 16)}Write for me</button>`;
-    const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>`;
+    const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>` + gameChip();
+    // A mini-game that fits the last reply (cards, dice, a lock, a riddle, a chase, a target), found by plain word matching.
+    const gamesOn = () => S.settings.games !== 'off';
+    const gameChip = () => {
+      const last = chat.messages[chat.messages.length - 1];
+      const k = gamesOn() && last?.role === 'assistant' && !last.first ? detectGame(textOf(last)) : null;
+      return k ? `<button type="button" class="press chip-game" data-chip="game" data-g="${k}">${icon('dice', 16)}Play ${esc(GAMES[k].title)}</button>` : '';
+    };
     function renderChips() {
       setOffer();
       // While a reply is being written the chips stay in place, disabled, so nothing jumps.
@@ -854,7 +863,7 @@ export async function chatView(id, focusId = null) {
       const last = chat.messages[chat.messages.length - 1];
       let h = '';
       if (scene) {
-        if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time' || last.dir === 'twist')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
+        if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time' || last.dir === 'twist' || last.dir === 'game')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
         // After a reply, the reply's own actions come first; the steering choices follow the separator.
         if (last?.role === 'assistant' && !last.first) h += `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
         h += Object.entries(STEER).map(([k, s]) => `<button type="button" class="press" data-steer="${k}">${icon(s.icon, 16)}${s.label}</button>`).join('');
@@ -1558,6 +1567,34 @@ export async function chatView(id, focusId = null) {
     function openTwist() {
       if (busy) return;
       openTwistSheet({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn: connectionFor(ch), save: () => saveChat(chat, false), onAccept: (t) => acceptTwist(t) });
+    }
+    // Mini-games: the result comes back as one line in the story, and the character carries on from it.
+    function gameCtx() {
+      const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && !m.dir);
+      const who = ix ? speakerOf(last) : ch;
+      const scene = chat.messages.filter((m) => !m.dir && !m.error).slice(-6).map((m) => `${m.role === 'user' ? me().name?.trim() || 'You' : speakerOf(m).name}: ${named(textOf(m), speakerOf(m), 'you', me()).slice(0, 500)}`).join('\n');
+      return { ch: who, name: who?.name || 'them', chat, conn: connectionFor(ch), danger: optsOf(chat).danger, scene, onResult: acceptGame };
+    }
+    function playGame(kind) {
+      if (busy) return;
+      if (kind) openGame({ ...gameCtx(), kind });
+      else openGamePicker(gameCtx());
+    }
+    let gameLock = false;
+    async function acceptGame(r) {
+      if (gameLock || destroyed) return;
+      if (busy) return toast('Wait for the reply to finish, then try again.');
+      gameLock = true;
+      const m = { id: uid(), role: 'user', dir: 'game', game: { kind: r.kind, title: r.title, outcome: r.outcome, line: r.line }, alts: [gameNote(r)], alt: 0, at: Date.now() };
+      chat.messages.push(m);
+      log.querySelector('.empty')?.remove();
+      log.querySelector('.err')?.remove();
+      log.querySelectorAll('.msg-tools').forEach((x) => x.remove());
+      log.insertAdjacentHTML('beforeend', msgHTML(m, chat.messages.length - 1, true));
+      toBottom(true);
+      await save();
+      gameLock = false;
+      generate('reply');
     }
     let twistLock = false;
     async function acceptTwist(t) {
@@ -3216,6 +3253,7 @@ export async function chatView(id, focusId = null) {
         { icon: 'mappin', label: hereOf(chat) ? `World map: ${hereOf(chat).name}` : 'World map', sub: 'The places in this story', on: () => (location.hash = `#/map/${encodeURIComponent(chat.id)}`) },
         { icon: 'dice', label: advOn(chat) ? 'Quests and items' : 'Adventure mode', on: () => (location.hash = `#/adventure/${encodeURIComponent(chat.id)}`) },
         { icon: 'clock', label: clockOn(chat) ? `Story time: ${longText(chat.clock)}` : 'Story time', on: openClock },
+        { icon: 'dice', label: 'Mini-games', sub: 'Cards, dice, a lock, a riddle, a chase, a target', on: () => playGame() },
         '#Memory',
         { icon: 'spark', label: 'Memory and notes', on: () => (location.hash = `#/memory/${encodeURIComponent(chat.id)}`) },
         { icon: 'layers', label: scenesOf(chat).length ? `Scenes (${scenesOf(chat).length})` : 'Scenes', on: () => scenesSheet(chat, { title: ch.name, onWindow: () => setScene() }) },
@@ -3223,6 +3261,7 @@ export async function chatView(id, focusId = null) {
         ...(ttsSupported ? ['#More', ...(sttSupported ? [{ icon: 'mic', label: 'Voice mode (hands-free)', on: () => vmStart() }] : []), { icon: 'speaker', label: ix ? 'Voices' : `${ch.name}’s voice`, on: voicesMenu }] : []),
         ...(ttsSupported ? [] : ['#More']),
         { toggle: drawerOn(), icon: 'bell', label: 'Activity drawer', sub: drawerOn() ? 'Changes and twists in a side drawer' : 'Shown as lines in the story', on: () => { S.settings.activity = drawerOn() ? 'off' : 'drawer'; saveSettings(); renderAll(); setActivity(); } },
+        { toggle: gamesOn(), icon: 'dice', label: 'Mini-game offers', sub: gamesOn() ? 'A Play chip when the scene fits a game' : 'Only from Story › Mini-games', on: () => { S.settings.games = gamesOn() ? 'off' : 'on'; saveSettings(); renderChips(); } },
         { icon: 'asterisk', label: 'Reply style', on: () => replyStyleSheet(() => updateTokens()) },
         { icon: 'download', label: 'Export as story', on: exportStory },
         ...(ix ? [] : [{ icon: 'box', label: 'Export card (PNG)', on: async () => download(await exportCardPng(ch), slug(ch.name) + '.card.png') }]),
@@ -3688,6 +3727,7 @@ export async function chatView(id, focusId = null) {
       if (!b || busy) return;
       if (b.dataset.chip === 'write') return writeForMe();
       if (b.dataset.chip === 'twist') return openTwist();
+      if (b.dataset.chip === 'game') return playGame(b.dataset.g);
       if (b.dataset.chip === 'watch') return watchSheet();
       generate(b.dataset.chip);
     };
