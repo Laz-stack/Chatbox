@@ -71,8 +71,9 @@ export function replyStyleSheet(onDone) {
         <div class="kr-rng"><button type="button" class="kr-end press" data-lstep="-1" aria-label="Shorter">−</button>
           <span class="kr-track"><span class="kr-rail"><span class="kr-fill" id="rlFill" style="width:${pct(rs.level)}%"></span></span><span class="kr-ticks" aria-hidden="true">${'<i></i>'.repeat(10)}</span><input type="range" id="rlRange" min="1" max="10" step="1" value="${rs.level}" aria-label="Reply length, 1 short to 10 long" aria-valuetext="${rs.level}: ${lenText(rs.level)}"></span>
           <button type="button" class="kr-end press" data-lstep="1" aria-label="Longer">+</button></div>
-        <div class="rl-marks" aria-hidden="true"><span style="left:0%">Short</span><span style="left:${pct(5)}%">Normal</span><span style="left:100%">Long</span></div>
+        <div class="rl-marks" aria-hidden="true"><span style="left:0%">${LENGTHS[0][0]}</span><span style="left:${pct(5)}%">${LENGTHS[4][0]}</span><span style="left:100%">${LENGTHS[9][0]}</span></div>
         <p class="rl-now" id="rlNow">${lenText(rs.level)}</p>
+        <details class="rl-all"><summary>All 10 levels</summary><div class="rl-list" role="group" aria-label="Pick a level">${LENGTHS.map(([n, lo, hi], i) => `<button type="button" class="press" data-lv="${i + 1}" aria-pressed="${rs.level === i + 1}"><b class="num">${i + 1}</b><span>${n}</span><small>${lo.toLocaleString()}–${hi.toLocaleString()} words</small></button>`).join('')}</div></details>
         <p class="fhint" style="margin-top:6px">The longest levels need a model that can write that much in one reply; the reply’s token room grows to match.</p></div>
       <div class="field" style="margin-top:16px"><div class="flabel"><span>Point of view</span></div>${seg('person', [['written', 'As written', 'Follow the character'], ['third', 'Third', '“She smiles.”'], ['first', 'First', '“I smile.”']])}</div>
       <div class="field" style="margin-top:16px"><div class="flabel"><span>Formatting</span></div>${seg('format', [['asterisks', 'Asterisks', '*Actions*, “speech”'], ['written', 'As written', 'The model’s own style']])}</div>
@@ -88,6 +89,7 @@ export function replyStyleSheet(onDone) {
         sh.querySelector('#rlNum').textContent = v;
         sh.querySelector('#rlFill').style.width = `${pct(v)}%`;
         sh.querySelector('#rlNow').textContent = lenText(v);
+        sh.querySelectorAll('[data-lv]').forEach((x) => x.setAttribute('aria-pressed', +x.dataset.lv === v));
         edge(v)(sh);
         save();
       };
@@ -96,6 +98,8 @@ export function replyStyleSheet(onDone) {
       sh.addEventListener('click', (e) => {
         const st = e.target.closest('[data-lstep]');
         if (st) return setLevel(rs.level + +st.dataset.lstep);
+        const lv = e.target.closest('[data-lv]');
+        if (lv) return setLevel(+lv.dataset.lv);
         const b = e.target.closest('[data-length],[data-person],[data-format]');
         if (!b) return;
         const key = b.dataset.length ? 'length' : b.dataset.person ? 'person' : 'format';
