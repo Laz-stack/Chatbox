@@ -3264,3 +3264,16 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .ad-twl .ad-chip[aria-pressed='true'] { background: var(--yellow); color: var(--bg); }
 .tw-addq { align-self: flex-start; min-height: 36px; margin-top: 6px; padding: 0 12px; border-radius: 18px; background: var(--bg); color: var(--cream); font: 800 12px/1 var(--font); }
 .tw-q { margin-top: 4px; font-weight: 800 !important; }
+/* the next main quest, suggested when one finishes */
+.ad-offer { padding: 4px 0 8px; }
+.ad-offer b { display: block; font: 900 17px/1.2 var(--font); }
+.ad-offer p { margin: 6px 0 0; font: 600 13px/1.4 var(--font); color: var(--soft); }
+.ad-chip.keep { background: var(--cream); color: var(--bg); }
+.mo-next { margin-top: 6px !important; }
+/* Translation: a small pill on a translated message, tap for the original */
+.tr-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin: 0 0 6px; padding: 0 12px; border-radius: 16px; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: 800 12px/1 var(--font); opacity: .8; position: relative; }
+.tr-pill::after { content: ''; position: absolute; inset: -6px 0; }
+.tr-pill:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.bubble .tr-pill + * { margin-top: 0; }
+.menu button.plain { padding-left: 20px; min-height: 48px; }
+.tr-pill { display: flex; width: fit-content; }
