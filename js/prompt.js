@@ -12,26 +12,30 @@ import { textOf, matchLore, storyName } from './store.js';
 import { PROVIDERS } from './providers.js';
 import { compileSheet } from './blueprint.js';
 
-// Reply length, 1 to 10 (Depot › Reply style): a name, a word range and a shape for each level.
+// Reply length (Depot › Reply style): Short, Normal (as prompted), Long, or the slider, 1 to 10.
+// Each slider level: a name, a word range and a shape. 10 is a full chapter, up to 5000 words.
 export const LENGTHS = [
-  ['Very short', 15, 30, 'one or two sentences'],
-  ['Short', 30, 60, 'two to four sentences'],
-  ['Brief', 60, 90, 'one short paragraph'],
-  ['Light', 90, 130, 'one or two paragraphs'],
-  ['Normal', 130, 180, 'two paragraphs'],
-  ['Full', 180, 230, 'two or three paragraphs'],
-  ['Rich', 230, 290, 'three paragraphs'],
-  ['Long', 290, 360, 'three or four paragraphs'],
-  ['Very long', 360, 450, 'four or five paragraphs'],
-  ['Longest', 450, 600, 'five or six paragraphs'],
+  ['Very short', 20, 40, 'one or two sentences'],
+  ['Short', 40, 80, 'two to four sentences'],
+  ['Brief', 80, 150, 'one or two paragraphs'],
+  ['Medium', 150, 250, 'two or three paragraphs'],
+  ['Normal', 250, 400, 'three to five paragraphs'],
+  ['Full', 400, 650, 'five to eight paragraphs'],
+  ['Long', 650, 1000, 'a long scene of eight to twelve paragraphs'],
+  ['Very long', 1000, 1700, 'a long scene of many paragraphs'],
+  ['Chapter', 1700, 3000, 'a chapter-length scene'],
+  ['Epic', 3000, 5000, 'a full chapter'],
 ];
-// The level in use: the slider's, or the old Short/Normal/Long choice. 0 (Off) means no length rule:
-// the length is left to your prompts and characters.
-export function lengthLevel(rs = {}) {
-  if (rs.length === 'none' || rs.level === 0) return 0;
+const MODES = ['short', 'normal', 'long', 'custom'];
+// The length choice in use. Settings saved by the earlier slider-only version carry over.
+export function lengthOf(rs = {}) {
+  if (rs.length === 'none') return { mode: 'none', level: 0 };
   const v = Math.round(+rs.level);
-  if (v >= 1 && v <= 10) return v;
-  return { short: 2, normal: 5, long: 8 }[rs.length] || 5;
+  const level = v >= 1 && v <= 10 ? v : 5;
+  if (MODES.includes(rs.length)) return { mode: rs.length, level };
+  if (rs.level === 0) return { mode: 'normal', level: 5 };
+  if (v >= 1 && v <= 10) return { mode: 'custom', level };
+  return { mode: 'normal', level: 5 };
 }
 import { sceneSystem, STEER, turnAsScene, hasCastLines } from './scene.js';
 
@@ -91,10 +95,13 @@ export function buildPrompt({ char, chat, conn, settings, persona, upto = null, 
   const remind = [];
   if ((rs.format || 'asterisks') === 'asterisks')
     style.push('Formatting: wrap every action, thought and line of narration in *asterisks*, and put spoken words in "double quotes". Never leave narration or actions unmarked. Put shouted or forceful statements in `backticks`.'), remind.push('narration, actions and thoughts in *asterisks*, speech in "quotes"');
-  const lv = lengthLevel(rs);
-  if (lv) {
+  const len = lengthOf(rs);
+  if (len.mode === 'short') style.push('Keep each reply short: two to four sentences, under 60 words. This overrides any other length guidance above.'), remind.push('short, under 60 words');
+  if (len.mode === 'long') style.push('Write long, rich replies: three to five paragraphs with sensory detail, body language and inner thoughts, about 250 to 400 words. This overrides any shorter length limit above.'), remind.push('long, 250 to 400 words');
+  if (len.mode === 'custom') {
+    const lv = len.level;
     const [, a, b, shape] = LENGTHS[lv - 1];
-    const extra = lv <= 2 ? ' No long descriptions.' : lv >= 7 ? ' Use sensory detail, body language and inner thoughts to fill it.' : '';
+    const extra = lv <= 2 ? ' No long descriptions.' : lv >= 6 ? ` Fill it with sensory detail, body language, inner thoughts and dialogue, and keep the scene moving instead of repeating itself.${lv >= 8 ? ' Do not stop early.' : ''}` : '';
     style.push(`Reply length: about ${a} to ${b} words (${shape}).${extra} Stay inside this range. This overrides any other length guidance above.`), remind.push(`${a} to ${b} words`);
   }
   if (rs.person === 'first' && !isScene) style.push(`Write ${storyName(char)}'s actions and narration in first person ("I smile"), even if earlier messages use third person. This overrides other guidance above.`), remind.push('first person');

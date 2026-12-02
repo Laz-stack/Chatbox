@@ -5,11 +5,11 @@ import { replyStyleSheet } from './settings.js';
 import { textPrefs, nameColor } from '../textstyle.js';
 import { STEER, parseScene, splitTurn, hasCastLines, resolveSpeaker, passengersIn, demoScene } from '../scene.js';
 import { complete, PROVIDERS } from '../providers.js';
-import { buildPrompt, LENGTHS, lengthLevel } from '../prompt.js';
-// Room for the reply: never less than the connection's own limit, more when the length level asks for it.
+import { buildPrompt, LENGTHS, lengthOf } from '../prompt.js';
+// Room for the reply: never less than the connection's own limit, more when the length asks for it.
 const replyRoom = (conn) => {
-  const lv = lengthLevel(S.settings.replyStyle);
-  const need = lv ? Math.ceil(LENGTHS[lv - 1][2] * 1.8) + 120 : 0;
+  const len = lengthOf(S.settings.replyStyle);
+  const need = len.mode === 'long' ? 1000 : len.mode === 'custom' ? Math.ceil(LENGTHS[len.level - 1][2] * 1.5) + 200 : 0;
   return need > (conn.maxTokens || 600) ? need : conn.maxTokens;
 };
 import { shouldSummarize, summarize } from '../memory.js';
