@@ -276,6 +276,7 @@ export async function applyPlan(plan, mode) {
       nsfw: plan.nsfw,
       creator: plan.creator,
       blurb: plan.blurb,
+      cardPage: str(d.creator_notes).slice(0, 300000),
       mode: 'scene',
       passengers: true,
       createdAt: Date.now(),
@@ -305,6 +306,8 @@ export async function applyPlan(plan, mode) {
       tags: plan.tags,
       creator: plan.creator,
       source: { story: plan.title, creator: plan.creator },
+      // The creator's own write-up (their page on the card site), whole: shown as the card page.
+      cardPage: str(d.creator_notes).slice(0, 300000),
     });
     if (ch.cast) ch.cast = ch.cast.map((m, i) => ({ id: `${ch.id}-${i + 1}`, color: memberColor(ch, i), ...m }));
     await saveCharacter(ch);
