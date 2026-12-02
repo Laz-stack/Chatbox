@@ -1,8 +1,8 @@
 // ⋯ › Adventure: the Adventure mode switches for this chat, the main quest (a route line that opens
 // to its steps), side quests, what you carry, and everything finished under Done.
-import { S, getChat, saveChat, character, interchange, isInterchangeId, connectionFor, personaFor } from '../store.js';
+import { S, getChat, saveChat, character, interchange, isInterchangeId, connectionFor, personaFor, castOf } from '../store.js';
 import { readLine } from '../chronicle.js';
-import { advOn, questLineHTML, mainOpen, readMainQuest } from '../adventure.js';
+import { advOn, questLineHTML, mainOpen, readMainQuest, catchUp } from '../adventure.js';
 import { compileSheet } from '../blueprint.js';
 import { esc, uid, agoLong } from '../util.js';
 import { topbar, icon, toggleRow, bindSwitch, openSheet, confirmSheet, toast, clearToasts } from '../ui.js';
@@ -13,10 +13,10 @@ const STATES = [['open', 'Open'], ['done', 'Done'], ['failed', 'Failed']];
 function cardOf(chat) {
   if (isInterchangeId(chat.characterId)) {
     const ix = interchange(chat.characterId);
-    return { text: [ix?.world, ix?.scene, ...(ix?.people || []).map((p) => `${p.name}: ${p.tagline || ''}`)].filter(Boolean).join('\n\n'), who: ix?.people?.[0], color: null };
+    return { text: [ix?.world, ix?.scene, ...(ix?.people || []).map((p) => `${p.name}: ${p.tagline || ''}`)].filter(Boolean).join('\n\n'), who: ix?.people?.[0], cast: ix?.people || [], color: null };
   }
   const ch = character(chat.characterId);
-  return { text: [ch?.tagline, ch?.scenario, ch ? compileSheet(ch) : '', ch?.firstMessage].filter((x) => String(x || '').trim()).join('\n\n'), who: ch, color: ch?.line?.color || null };
+  return { text: [ch?.tagline, ch?.scenario, ch ? compileSheet(ch) : '', ch?.firstMessage].filter((x) => String(x || '').trim()).join('\n\n'), who: ch, cast: ch ? castOf(ch) : [], color: ch?.line?.color || null };
 }
 
 export async function adventureView(id) {
@@ -27,14 +27,17 @@ export async function adventureView(id) {
   chat.items ||= [];
   const card = cardOf(chat);
   const you = personaFor(chat)?.name?.trim() || 'you';
+  // A story already under way: quests are read from where it is now, not where the card begins.
+  const underway = () => chat.messages.filter((m) => !m.dir && !m.error).length >= 4;
+  const catchChip = () => (underway() ? `<button type="button" class="ad-chip press" id="adCatch">${icon('refresh', 16)}Catch up with the story</button>` : '');
 
   const twTag = (q) => (q.twist ? ' <em class="q-tw">Twist</em>' : '');
   const qRow = (q) => `<button type="button" class="ad-r press${q.state !== 'open' ? ' closed' : ''}" data-q="${esc(q.id)}"><span class="ad-t"><b>${esc(q.title)}${twTag(q)}</b>${q.note ? `<small>${esc(q.note)}</small>` : ''}</span>${q.state !== 'open' ? `<span class="ad-s">${q.state === 'done' ? 'Done' : 'Failed'}</span>` : ''}</button>`;
   const mainHTML = () => {
     if (!chat.main?.title) return `<p class="ad-none">No main quest yet. ${card.text.trim() ? 'Read it from the card, write one, or let the story set it.' : 'Write one, or let the story set it.'}</p>
-        <div class="ad-mq-acts">${card.text.trim() ? `<button type="button" class="ad-chip press" id="adCard">${icon('book', 16)}Read the card</button>` : ''}<button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}Write one</button></div>`;
-    if (!mainOpen(chat)) return `<p class="ad-none">The main quest is finished. It’s under Done.</p><div class="ad-mq-acts"><button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}New main quest</button></div>`;
-    return questLineHTML(chat, { color: card.color, cls: 'ql-page', extra: `<button type="button" class="ad-chip press ad-edit" data-main>${icon('edit', 16)}Edit the main quest</button>` });
+        <div class="ad-mq-acts">${underway() ? catchChip() : card.text.trim() ? `<button type="button" class="ad-chip press" id="adCard">${icon('book', 16)}Read the card</button>` : ''}<button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}Write one</button></div>`;
+    if (!mainOpen(chat)) return `<p class="ad-none">The main quest is finished. It’s under Done.</p><div class="ad-mq-acts"><button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}New main quest</button>${catchChip()}</div>`;
+    return questLineHTML(chat, { color: card.color, cls: 'ql-page', extra: `<div class="ad-mq-acts"><button type="button" class="ad-chip press ad-edit" data-main>${icon('edit', 16)}Edit</button>${catchChip()}</div>` });
   };
   const boards = () => {
     const open = chat.quests.filter((q) => q.state === 'open');
@@ -89,11 +92,28 @@ export async function adventureView(id) {
         clearToasts();
         mainSheet(chat, null, redraw, { proposal: mq });
       };
+      const runCatchUp = async () => {
+        const conn = connectionFor(card.who);
+        chat.adv = { ...(chat.adv || {}), cardAsked: true };
+        await saveChat(chat);
+        toast('Catching up with the story…', { ms: 20000 });
+        let res = null;
+        try {
+          res = await catchUp({ chat, cardText: card.text.replace(/\{\{?\s*user\s*\}?\}|<\s*user\s*>/gi, you), cast: card.cast, persona: personaFor(chat), conn });
+        } catch (e) {
+          clearToasts();
+          return toast('Couldn’t read the story. Try again in a moment.', { kind: 'err' });
+        }
+        clearToasts();
+        if (!root.isConnected) return;
+        if (!res.main && !res.side.length && !res.items.length) return toast('Nothing new to add: the quests match the story.');
+        catchUpSheet(chat, res, redraw);
+      };
       bindSwitch(root.querySelector('#adOn'), async (on) => {
         chat.adv = { ...(chat.adv || {}), on };
         await saveChat(chat);
         root.querySelector('#adRead').textContent = on ? readLine(chat, S.settings, agoLong) : 'Adventure mode is off. Turn it on to keep track of quests and items.';
-        if (on && !chat.main?.title && !chat.adv.cardAsked) proposeFromCard(true);
+        if (on && !chat.main?.title && !chat.adv.cardAsked) underway() ? runCatchUp() : proposeFromCard(true);
       });
       for (const [sel, key] of [['#adDice', 'dice'], ['#adMoves', 'moves']])
         bindSwitch(root.querySelector(sel), async (on) => {
@@ -106,6 +126,7 @@ export async function adventureView(id) {
         const it = e.target.closest('[data-i]');
         const add = e.target.closest('[data-add]');
         if (e.target.closest('#adCard')) return proposeFromCard(false);
+        if (e.target.closest('#adCatch')) return runCatchUp();
         if (e.target.closest('[data-main]')) return mainSheet(chat, chat.main, redraw);
         if (q) questSheet(chat, chat.quests.find((x) => x.id === q.dataset.q), redraw);
         else if (it) itemSheet(chat, chat.items.find((x) => x.id === it.dataset.i), redraw);
@@ -113,6 +134,55 @@ export async function adventureView(id) {
       });
     },
   };
+}
+
+// What the catch-up found: the main quest where it stands now (editable), and new side quests and
+// items to tick. Apply takes what's ticked.
+function catchUpSheet(chat, res, after) {
+  const m = res.main;
+  const side = res.side.map((q) => ({ ...q, on: true }));
+  const items = res.items.map((it) => ({ ...it, on: true }));
+  const tick = (kind, k, x) => `<button type="button" class="cu-t press" role="checkbox" aria-checked="true" data-${kind}="${k}"><i aria-hidden="true"></i><span><b>${esc(x.title || x.name)}${x.twist ? ' <em class="q-tw">Twist</em>' : ''}${x.qty > 1 ? ` ×${x.qty}` : ''}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}${x.state && x.state !== 'open' ? `<small>${x.state === 'done' ? 'Done' : 'Failed'}</small>` : ''}</span></button>`;
+  openSheet({
+    label: 'Caught up with the story',
+    html: `<h2 class="sheet-title">Caught up with the story</h2><p class="sheet-p">Where things stand now, read from the card and the story so far. Change anything, untick what you don’t want, then apply.</p>
+      ${m ? `<p class="tx-lbl">Main quest${m.state !== 'open' ? ` · ${m.state === 'done' ? 'done' : 'failed'}` : ''}</p>
+      <div class="field"><input class="input" id="cuT" maxlength="70" value="${esc(m.title)}" aria-label="Main quest" autocomplete="off"></div>
+      <div class="field" style="margin-top:8px"><div class="flabel"><label for="cuS">Steps reached, one per line (the last is now)</label></div><textarea class="input area" id="cuS" rows="4">${esc(m.steps.join('\n'))}</textarea></div>
+      ${m.next ? `<div class="field" style="margin-top:8px"><div class="flabel"><label for="cuN">Next stop</label></div><input class="input" id="cuN" maxlength="90" value="${esc(m.next)}" autocomplete="off"></div>` : ''}
+      ${m.why ? `<p class="mq-why">${esc(m.why)}</p>` : ''}
+      ${chat.main?.title && chat.main.title !== m.title ? `<p class="fhint">Replaces “${esc(chat.main.title)}”.</p>` : ''}` : ''}
+      ${side.length ? `<p class="tx-lbl">Side quests to add</p><div class="cu-list">${side.map((q, k) => tick('cs', k, q)).join('')}</div>` : ''}
+      ${items.length ? `<p class="tx-lbl">Things you carry</p><div class="cu-list">${items.map((it, k) => tick('ci', k, it)).join('')}</div>` : ''}
+      <div class="sheet-actions" style="margin-top:18px"><button type="button" class="btn-primary plate press" id="cuNo"><span>Cancel</span></button><button type="button" class="btn-primary press" id="cuOk"><span>Apply</span></button></div>`,
+    onMount(s, close) {
+      s.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-cs],[data-ci]');
+        if (!b) return;
+        const x = b.dataset.cs != null ? side[+b.dataset.cs] : items[+b.dataset.ci];
+        x.on = !x.on;
+        b.setAttribute('aria-checked', String(x.on));
+      });
+      s.querySelector('#cuNo').addEventListener('click', () => close());
+      s.querySelector('#cuOk').addEventListener('click', async () => {
+        if (m) {
+          const title = s.querySelector('#cuT').value.trim() || m.title;
+          const steps = s.querySelector('#cuS').value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+          const next = s.querySelector('#cuN')?.value.trim() || '';
+          const same = chat.main?.title && chat.main.title.toLowerCase() === title.toLowerCase();
+          if (chat.main?.title && !same && chat.main.state && chat.main.state !== 'open') (chat.mainDone ||= []).push(chat.main);
+          chat.main = { id: same ? chat.main.id : uid(), title, steps: steps.map((t) => ({ text: t.slice(0, 90), at: Date.now() })), next: m.state === 'open' ? next : '', state: m.state, from: same ? chat.main.from : 'story', at: Date.now() };
+        }
+        for (const q of side.filter((x) => x.on)) chat.quests.push({ id: uid(), title: q.title, note: q.note, state: q.state, at: Date.now(), ...(q.twist ? { twist: true } : {}) });
+        for (const it of items.filter((x) => x.on)) chat.items.push({ id: uid(), name: it.name, qty: it.qty, note: it.note, at: Date.now() });
+        chat.adv = { ...(chat.adv || {}), caughtUp: Date.now() };
+        await saveChat(chat);
+        close();
+        after();
+        toast('Quests caught up');
+      });
+    },
+  });
 }
 
 // The main quest: its name, the steps reached (the last is where it stands), the next stop, its state.
