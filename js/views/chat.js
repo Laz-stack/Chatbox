@@ -19,7 +19,7 @@ import { chronicle, chronicleDue, trackingOn, changeText, markStation, undoReply
 import { sortChapters, chapterSpans, chapterAt, addChapter, renameChapter, removeChapter, chapterHeadings, recapDue, writeRecap, recapFacts, recapMeta, recapFresh } from '../chapters.js';
 import { clockOn, chipText, longText, partOfDay, clockSheet } from '../clock.js';
 import { readTime } from '../storytime.js';
-import { advOn, diceOn, movesOn, mainOpen, questLineHTML, roll, RESULT, suggestMoves, advRowText } from '../adventure.js';
+import { advOn, diceOn, movesOn, mainOpen, questLineHTML, nextMainQuest, takeMainOffer, roll, RESULT, suggestMoves, advRowText } from '../adventure.js';
 import { openTwistSheet, drawTwists, twistNote, optsOf, autoDue, markTwist, twistOfferHTML } from '../twist.js';
 import { hereOf, untravel } from '../worldmap.js';
 import { GAMES, detectGame, openGame, openGamePicker, gameNote } from '../minigames.js';
@@ -313,7 +313,14 @@ export async function chatView(id, focusId = null) {
     };
     // The trailing numbered options of a reply, as cards (null when off or there are none).
     let streamingId = null; // a reply being rewritten: no cards until it's done
-    const choicesOf = (m) => (textPrefs().choices && m.role === 'assistant' && !m.dir && m.id !== streamingId ? parseChoices(textOf(m)) : null);
+    // A translated message shows its translation (the AI is always sent the original).
+    const trOf = (m) => (m.tr && m.tr.alt === (m.alt || 0) && m.tr.src === textOf(m).length ? m.tr : null);
+    const bodyOf = (m) => (m.trOn && trOf(m) ? trOf(m).text : textOf(m));
+    const trPill = (m, i) => {
+      const t = trOf(m);
+      return t ? `<button type="button" class="tr-pill press" data-trtog="${i}" aria-pressed="${!!m.trOn}">${icon('talk', 13)}<span>${m.trOn ? `${esc(t.lang)} · Show original` : `Show ${esc(t.lang)}`}</span></button>` : '';
+    };
+    const choicesOf = (m) => (textPrefs().choices && m.role === 'assistant' && !m.dir && m.id !== streamingId ? parseChoices(bodyOf(m)) : null);
     const isLive = (i) => i === chat.messages.length - 1;
     // One block's markup; data-k lets the streamer update a block in place instead of rebuilding it.
     function blockHTML(r, text, { by = false, save = false } = {}) {
@@ -395,13 +402,13 @@ export async function chatView(id, focusId = null) {
       let inner;
       if (m.role === 'user') {
         if (m.dir) inner = dirSign(m);
-        else if (m.as) inner = blockHTML({ kind: 'line', who: speakerOf({ speaker: m.as }) }, textOf(m), { by: true });
-        else inner = blockHTML({ kind: 'you' }, textOf(m));
+        else if (m.as) inner = blockHTML({ kind: 'line', who: speakerOf({ speaker: m.as }) }, bodyOf(m), { by: true });
+        else inner = blockHTML({ kind: 'you' }, bodyOf(m));
       } else {
         const cx = choicesOf(m);
-        inner = sceneParts(cx ? cx.body : textOf(m), m).join('') + (cx ? choicesHTML(cx.items.map((x) => ({ ...x, text: fillS(x.text), after: fillS(x.after) })), isLive(i)) : '');
+        inner = sceneParts(cx ? cx.body : bodyOf(m), m).join('') + (cx ? choicesHTML(cx.items.map((x) => ({ ...x, text: fillS(x.text), after: fillS(x.after) })), isLive(i)) : '');
       }
-      return `<div class="msg scene ${m.role === 'user' ? 'mine' : 'ai'}${m.dir ? ' dir' : ''}${enter ? ' enter' : ''}${m.star ? ' starred' : ''}" data-i="${i}" data-id="${m.id}"><div class="msg-col">${m.role === 'assistant' ? thinkHTML(m) : ''}<div class="bubble scn" tabindex="0" aria-describedby="msgHint">${ribbon(m)}${inner}${star}</div>${m.role === 'assistant' ? picsHTML(m) + chronHTML(m) + toolsHTML(m, i) : ''}</div></div>${m.role === 'user' ? rollHTML(m, enter) : movesHTML(m, i)}`;
+      return `<div class="msg scene ${m.role === 'user' ? 'mine' : 'ai'}${m.dir ? ' dir' : ''}${enter ? ' enter' : ''}${m.star ? ' starred' : ''}" data-i="${i}" data-id="${m.id}"><div class="msg-col">${m.role === 'assistant' ? thinkHTML(m) : ''}<div class="bubble scn" tabindex="0" aria-describedby="msgHint">${ribbon(m)}${trPill(m, i)}${inner}${star}</div>${m.role === 'assistant' ? picsHTML(m) + chronHTML(m) + toolsHTML(m, i) : ''}</div></div>${m.role === 'user' ? rollHTML(m, enter) : movesHTML(m, i)}`;
     }
     function renderAboard() {
       const bar = document.querySelector('#aboard');
@@ -425,13 +432,13 @@ export async function chatView(id, focusId = null) {
       if (m.dir) return `<div class="msg dirline${enter ? ' enter' : ''}" data-i="${i}" data-id="${m.id}">${dirSign(m)}</div>`;
       const cls = `msg ${m.role === 'user' ? 'user' : 'ai'}${enter ? ' enter' : ''}`;
       const star = m.star || m.quotes?.length ? `<span class="star-b" title="In your Logbook">${icon('star', 13)}</span>` : '';
-      if (m.role === 'user') return `<div class="${cls}${m.star ? ' starred' : ''}" data-i="${i}" data-id="${m.id}"><div class="bubble" tabindex="0" aria-describedby="msgHint">${ribbon(m)}${formatMessage(named(textOf(m), ch, 'you', me()))}${star}</div></div>${rollHTML(m, enter)}`;
+      if (m.role === 'user') return `<div class="${cls}${m.star ? ' starred' : ''}" data-i="${i}" data-id="${m.id}"><div class="bubble" tabindex="0" aria-describedby="msgHint">${ribbon(m)}${trPill(m, i)}${formatMessage(named(bodyOf(m), ch, 'you', me()))}${star}</div></div>${rollHTML(m, enter)}`;
       const sp = speakerOf(m);
       const tag = ix ? `<span class="spk-tag" style="--c:${nameColor(sp)};--ink:${inkOn(nameColor(sp))}">${esc(sp.name)}</span>` : '';
-      return `<div class="${cls}${m.star || m.quotes?.length ? ' starred' : ''}" data-i="${i}" data-id="${m.id}">${avatarTile(sp, 30, { expr: m.mood || 'happy', radius: 10, cls: 'msg-av' })}<div class="msg-col">${thinkHTML(m)}<div class="bubble" tabindex="0" aria-describedby="msgHint">${ribbon(m)}${tag}${(() => {
+      return `<div class="${cls}${m.star || m.quotes?.length ? ' starred' : ''}" data-i="${i}" data-id="${m.id}">${avatarTile(sp, 30, { expr: m.mood || 'happy', radius: 10, cls: 'msg-av' })}<div class="msg-col">${thinkHTML(m)}<div class="bubble" tabindex="0" aria-describedby="msgHint">${ribbon(m)}${tag}${trPill(m, i)}${(() => {
         const cx = choicesOf(m);
         const nm = (t) => named(t, sp, 'you', me());
-        return enhance(formatMessage(showAi(nm(cx ? cx.body : textOf(m))))) + (cx ? choicesHTML(cx.items.map((x) => ({ ...x, text: nm(x.text), after: nm(x.after) })), isLive(i)) : '');
+        return enhance(formatMessage(showAi(nm(cx ? cx.body : bodyOf(m))))) + (cx ? choicesHTML(cx.items.map((x) => ({ ...x, text: nm(x.text), after: nm(x.after) })), isLive(i)) : '');
       })()}${star}</div>${picsHTML(m)}${chronHTML(m)}${toolsHTML(m, i)}</div></div>${movesHTML(m, i)}`;
     }
     function renderAll() {
@@ -1275,12 +1282,27 @@ export async function chatView(id, focusId = null) {
         if (!destroyed) res.chapter ? signal('chapter') : res.stations.length ? signal('station') : null;
         if (!destroyed && (res.time || res.place)) soundNow();
         if (!destroyed) updateClock();
+        // The main quest just finished: suggest the next one (kept or skipped from the drawer).
+        if (!destroyed && advOn(chat) && !chat.mainOffer && res.adv?.some((c) => c.kind === 'main' && (c.state === 'done' || c.state === 'failed'))) offerNextMain(conn);
       } catch (e) {
         console.warn('chronicle failed', e);
         await saveChat(chat, false);
       }
     }
 
+    async function offerNextMain(conn) {
+      try {
+        const cardText = (ix ? [ix.world, ix.scene] : [ch.tagline, ch.scenario, ch.firstMessage]).filter((x) => String(x || '').trim()).join('\n\n');
+        const o = await nextMainQuest({ chat, cardText, cast: ix ? ix.people : castOf(ch), persona: me(), conn });
+        if (!o || destroyed || mainOpen(chat)) return;
+        chat.mainOffer = { ...o, at: Date.now() };
+        await saveChat(chat, false);
+        setActivity(true);
+        toast(`Main quest ${chat.main?.state === 'failed' ? 'failed' : 'done'}. The next one is suggested in Quests.`, { action: 'See it', onAction: () => (drawerOn() ? openAct('adv') : (location.hash = `#/adventure/${encodeURIComponent(chat.id)}`)) });
+      } catch (e) {
+        /* no suggestion this time: Catch up with the story still works */
+      }
+    }
     // The slim rows under a reply: what changed in Bonds, and new stations on the Route map.
     function chronHTML(m) {
       const c = m.chron;
@@ -1291,7 +1313,7 @@ export async function chatView(id, focusId = null) {
         return p ? `<a class="chr-row press" href="#/bonds/${encodeURIComponent(chat.id)}"><span class="chr-dot" style="background:${p.line?.color || '#2EAA67'}" aria-hidden="true"></span><span>${esc(p.name)} · ${esc(changeText(x.d))}${x.why ? ` · ${esc(x.why)}` : ''}</span></a>` : '';
       });
       if (c.place) rows.push(`<a class="chr-row press" href="#/map/${encodeURIComponent(chat.id)}">${icon('route', 13)}<span>${c.place.created ? 'New place' : 'Now at'} · ${esc(c.place.name)}</span></a>`);
-      if (c.adv?.length) rows.push(`<a class="chr-row press" href="#/adventure/${encodeURIComponent(chat.id)}">${icon('dice', 13)}<span>${esc(advRowText(c.adv))}</span></a>`);
+      if (c.adv?.length && advRowText(c.adv)) rows.push(`<a class="chr-row press" href="#/adventure/${encodeURIComponent(chat.id)}">${icon('flag', 13)}<span>${esc(advRowText(c.adv))}</span></a>`);
       if (c.chapter && chapterById(c.chapter.id)) rows.push(`<button type="button" class="chr-row press" data-chapgo="${esc(c.chapter.id)}"><span class="chr-seg" aria-hidden="true"></span><span>New chapter · ${esc(chapterById(c.chapter.id).title)}</span></button>`);
       if (c.facts?.length) rows.push(`<a class="chr-row press" href="#/memory/${encodeURIComponent(chat.id)}"><span class="chr-mem" aria-hidden="true">${icon('book', 13)}</span><span>${c.facts.length === 1 ? `Remembered · ${esc(c.facts[0].text)}` : `Remembered ${c.facts.length} things · Memory`}</span></a>`);
       for (const s of c.stations || []) rows.push(`<a class="chr-row press" href="#/route/${encodeURIComponent(chat.id)}"><span class="chr-seg" aria-hidden="true"></span><span>New station · ${esc(s)}</span></a>`);
@@ -1440,7 +1462,7 @@ export async function chatView(id, focusId = null) {
       h += tileHTML('twist', 'Twist', [{ fresh: !!actSeenOffer() }], 'dice');
       if (o.people.size) h += tileHTML('bonds', 'Bonds', [...o.people.values()], 'heart');
       if (o.place.length) h += tileHTML('place', o.place.at(-1).created ? 'New place' : 'Place', [o.place.at(-1)], 'mappin');
-      if (advOn(chat) || o.adv.length) h += tileHTML('adv', 'Quests', o.adv.length ? o.adv : [{ fresh: false }], 'flag');
+      if (advOn(chat) || o.adv.length) h += tileHTML('adv', 'Quests', o.adv.length ? o.adv : [{ fresh: !!chat.mainOffer }], 'flag');
       if (o.memory.length) h += tileHTML('memory', 'Memory', o.memory, 'spark');
       if (o.chapter.length) h += tileHTML('chapter', 'Chapter', [o.chapter.at(-1)], 'book');
       if (o.stations.length) h += tileHTML('stations', 'Stations', o.stations, 'route');
@@ -1476,7 +1498,8 @@ export async function chatView(id, focusId = null) {
         // Only what's still going: finished quests live on the Quests page.
         const side = (chat.quests || []).filter((q) => q.state === 'open');
         const items = chat.items || [];
-        const main = mainOpen(chat) ? `<div class="act-k">MAIN QUEST</div>${questLineHTML(chat, { color: ix ? null : ch.line?.color, cls: 'ql-card', ground: '#CCCCCC', short: true })}` : '';
+        const offer = chat.mainOffer && !mainOpen(chat) ? `<div class="act-k">NEXT MAIN QUEST?</div><b>${esc(chat.mainOffer.title)}</b>${chat.mainOffer.goal ? `<p>${esc(chat.mainOffer.goal)}</p>` : ''}${chat.mainOffer.next ? `<p class="mo-next"><span class="ql-nl">Next</span> ${esc(chat.mainOffer.next)}</p>` : ''}<div class="tw-btns"><button type="button" class="press tw-p" data-mo="keep">Keep it</button><button type="button" class="press" data-mo="skip">Skip</button></div>` : '';
+        const main = offer || (mainOpen(chat) ? `<div class="act-k">MAIN QUEST</div>${questLineHTML(chat, { color: ix ? null : ch.line?.color, cls: 'ql-card', ground: '#CCCCCC', short: true })}` : '');
         const sides = side.length ? `<div class="act-k act-hk">SIDE QUESTS · ${side.length}</div>${side.slice(0, 3).map((q) => `<div class="act-r"><span><b class="act-n">${esc(q.title)}</b>${q.twist ? ' <em class="q-tw">Twist</em>' : ''}</span></div>`).join('')}${side.length > 3 ? `<p class="act-more">and ${side.length - 3} more</p>` : ''}` : '';
         const carry = items.length ? `<div class="act-k act-hk">YOU CARRY</div><div class="act-chips">${items.slice(0, 8).map((i) => `<span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ''}</span>`).join('')}</div>` : '';
         const none = !main && !sides && !carry ? `<div class="act-k">QUESTS</div><b>Nothing going on yet</b><p>Quests and things you pick up appear here as the story sets them.</p>` : '';
@@ -1513,7 +1536,7 @@ export async function chatView(id, focusId = null) {
       const dr = root.querySelector('#actDrawer');
       if (dr && !dr.hidden) dr.innerHTML = drawerHTML(o);
     }
-    function openAct() {
+    function openAct(kind) {
       if (actOpen || !drawerOn()) return;
       clearTimeout(actTimer);
       document.activeElement?.blur?.();
@@ -1546,11 +1569,23 @@ export async function chatView(id, focusId = null) {
         card.hidden = !card.innerHTML;
         card.querySelector('summary, a, button')?.focus({ preventScroll: true });
       };
-      setTimeout(() => dr.querySelector('.act-tile')?.focus({ preventScroll: true }), 120);
+      if (kind && dr.querySelector(`[data-act="${kind}"]`)) setTimeout(() => dr.querySelector(`[data-act="${kind}"]`)?.click(), 60);
+      else setTimeout(() => dr.querySelector('.act-tile')?.focus({ preventScroll: true }), 120);
     }
     root.querySelector('#actTab')?.addEventListener('click', () => (actOpen ? closeAct() : openAct()));
     root.querySelector('#actDim')?.addEventListener('click', closeAct);
     root.querySelector('#actCard')?.addEventListener('click', (e) => {
+      const mo = e.target.closest('[data-mo]');
+      if (mo && chat.mainOffer) {
+        if (mo.dataset.mo === 'keep') takeMainOffer(chat);
+        else chat.mainOffer = null;
+        saveChat(chat, false);
+        const card = root.querySelector('#actCard');
+        const tile = root.querySelector('.act-tile[data-act="adv"]');
+        if (tile) card.innerHTML = cardHTML(tile, actItems());
+        toast(mo.dataset.mo === 'keep' ? 'New main quest' : 'Skipped. Catch up with the story can suggest one later.');
+        return;
+      }
       const tq = e.target.closest('[data-twq]');
       if (tq) {
         // A twist kept as a side quest by hand.
@@ -2652,6 +2687,17 @@ export async function chatView(id, focusId = null) {
       const cg = e.target.closest('[data-chapgo]');
       if (cg) return goChapter(cg.dataset.chapgo);
       if (e.target.closest('[data-twline]')) return showTwistHistory();
+      const trt = e.target.closest('[data-trtog]');
+      if (trt) {
+        const k = +trt.dataset.trtog;
+        const tm = chat.messages[k];
+        if (!tm) return;
+        tm.trOn = !tm.trOn;
+        saveChat(chat, false);
+        rerenderMsg(k);
+        log.querySelector(`.msg[data-i="${k}"] [data-trtog]`)?.focus({ preventScroll: true });
+        return;
+      }
       const pcb = e.target.closest('button[data-pc]');
       if (pcb?.dataset.pc === 'stop') {
         const m = chat.messages.find((x) => x.id === pcb.closest('[data-pcrun]').dataset.pcrun);
@@ -3031,6 +3077,7 @@ export async function chatView(id, focusId = null) {
           { icon: 'edit', label: 'Edit message', on: () => editMessage(i) },
           { icon: 'copy', label: 'Copy', on: () => copyText(textOf(m)).then(() => toast('Copied')) },
           ...(ttsSupported ? [{ icon: 'speaker', label: 'Read aloud', on: () => (m.role === 'assistant' ? speakReply(m) : speak(textOf(m))) }] : []),
+          { icon: 'talk', label: trOf(m) ? (m.trOn ? 'Translated…' : 'Translation…') : 'Translate…', on: () => translateMenu(el, m, i) },
           // One "Star…" row: it opens the two ways to star when the reply has lines to pick from.
           lines.length
             ? { icon: 'star', label: m.star || m.quotes?.length ? 'Starred…' : 'Star…', on: () => starMenu(el, m, i, lines) }
@@ -3047,6 +3094,54 @@ export async function chatView(id, focusId = null) {
         ],
         { onClose: () => (el.classList.remove('lifted'), (menuOpen = false)), spotlight: el.querySelector('.bubble') }
       );
+    }
+    // Translate: a reply or your own line into another language, with the original one tap away.
+    const LANGS = ['English', 'Bahasa Indonesia', 'Japanese', 'Korean', 'Chinese (Simplified)', 'Spanish', 'French', 'German', 'Portuguese', 'Thai', 'Vietnamese'];
+    function translateMenu(el, m, i) {
+      const t = trOf(m);
+      const last = S.settings.translateTo;
+      const langs = last ? [last, ...LANGS.filter((x) => x !== last)] : LANGS;
+      subMenu(el, [
+        ...(t ? [{ icon: 'eye', label: m.trOn ? 'Show the original' : `Show the ${t.lang} translation`, on: () => ((m.trOn = !m.trOn), saveChat(chat, false), rerenderMsg(i)) }, '-'] : []),
+        { group: 'Translate to' },
+        ...langs.map((lang) => ({ label: lang + (t?.lang === lang ? ' (again)' : ''), on: () => translate(m, i, lang) })),
+      ]);
+    }
+    const trRuns = new Set();
+    async function translate(m, i, lang) {
+      if (trRuns.has(m.id)) return;
+      trRuns.add(m.id);
+      S.settings.translateTo = lang;
+      saveSettings();
+      const src = textOf(m);
+      const conn = connectionFor(ch);
+      const ty = toast(`Translating to ${lang}…`, { ms: 30000 });
+      try {
+        let out;
+        if (!conn || PROVIDERS[conn.provider]?.format === 'demo') out = `(${lang}) ${src}`;
+        else
+          out = await helperComplete(conn, 'translate', {
+            system: `You translate roleplay chat messages into ${lang}. Keep every bit of formatting exactly as it is: *asterisks*, **bold**, "quotes", \`backticks\`, line breaks, names and made-up words. Translate the meaning naturally, in the same tone and voice; don't add, soften or explain anything. Reply with the translation only.`,
+            messages: [{ role: 'user', content: src }],
+            stream: false,
+            maxTokens: Math.min(8000, Math.ceil(src.length / 2) + 300),
+            temperature: 0.2,
+          });
+        out = String(out || '').trim();
+        if (!out) throw new Error('empty');
+        const k = chat.messages.indexOf(m);
+        if (k < 0 || destroyed) return;
+        m.tr = { alt: m.alt || 0, src: src.length, lang, text: out };
+        m.trOn = true;
+        await saveChat(chat, false);
+        rerenderMsg(k);
+        clearToasts();
+      } catch (e) {
+        clearToasts();
+        toast('Couldn’t translate that. Try again.', { kind: 'err' });
+      } finally {
+        trRuns.delete(m.id);
+      }
     }
     // The second step of "Star…" and "Mark, chapter or bookmark…": a short menu on the same reply.
     function subMenu(el, items) {

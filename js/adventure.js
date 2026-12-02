@@ -180,6 +180,7 @@ export function undoAdv(chat, changes) {
         chat.main.next = c.prev.next;
         chat.main.state = c.prev.state;
       } else if (c.prev && c.state !== 'open') chat.main.state = c.prev.state;
+      if ((chat.main.state || 'open') === 'open') chat.mainOffer = null;
       continue;
     }
     if (c.kind === 'quest') {
@@ -282,6 +283,40 @@ export async function catchUp({ chat, cardText, cast, persona, conn, signal }) {
     side: (Array.isArray(o.side) ? o.side : []).map((q) => ({ title: str(q.title).slice(0, 70), note: str(q.note).slice(0, 140), state: ['open', 'done', 'failed'].includes(q.state) ? q.state : 'open', twist: q.twist === true })).filter((q) => q.title && !(chat.quests || []).some((x) => norm(x.title) === norm(q.title))).slice(0, 8),
     items: (Array.isArray(o.items) ? o.items : []).map((it) => ({ name: str(it.name).slice(0, 40), qty: Math.max(1, Math.round(Number(it.qty) || 1)), note: str(it.note).slice(0, 80) })).filter((it) => it.name && !(chat.items || []).some((x) => norm(x.name) === norm(it.name))).slice(0, 10),
   };
+}
+
+// ---------- the next main quest, once one is finished ----------
+// Suggests what the story's next overarching goal is, from the finished quest, the card and where
+// the story is now. Returns { title, goal, step, next, why } or null.
+export async function nextMainQuest({ chat, cardText, cast, persona, conn, signal }) {
+  const you = persona?.name?.trim() || 'the user';
+  const done = chat.main;
+  if (isDemo(conn)) return { title: 'Make a name in the city', goal: 'Become known as someone people trust', step: 'A fresh start after the last quest', next: 'Find work worth doing', why: 'Demo suggestion.' };
+  const recent = (chat.messages || []).filter((m) => !m.error).slice(-20).map((m) => (m.dir === 'twist' && m.twist?.title ? `(twist) ${m.twist.title}` : m.dir ? '' : `${m.role === 'user' ? you : cast.find((p) => p.id === m.speaker)?.name || cast[0]?.name || 'Narrator'}: ${named(textOf(m), cast[0], you, persona).replace(/\s+/g, ' ').slice(0, 500)}`)).filter(Boolean).join('\n\n');
+  const brief = {
+    user: you,
+    finished_main_quest: done?.title ? { title: done.title, goal: done.goal || '', how_it_ended: done.state, steps: (done.steps || []).map((x) => x.text) } : 'none',
+    earlier_main_quests: (chat.mainDone || []).map((x) => x.title),
+    card: String(cardText || '').slice(0, 3000),
+    story_so_far: str(chat.summary?.text).slice(0, 3000),
+    open_side_quests: (chat.quests || []).filter((q) => q.state === 'open').map((q) => q.title),
+    recent_messages: recent.slice(-9000),
+  };
+  const ask =
+    `The main quest above just ended. Suggest the next main quest for ${you}'s story: the next overarching goal the story is heading toward (from what's set up in the story, the card's world, open threads), one that takes many scenes and has a clear end. Not a repeat of an earlier one, not a small errand. ` +
+    `Return {"title":"a goal with a clear end, 3 to 7 words","goal":"what finishing it looks like, one line","step":"where it starts now, 4 to 10 words","next":"the first concrete thing to do, 4 to 10 words","why":"under 20 words: what in the story points to it"}, or {"title":""} if the story gives nothing to build on.`;
+  const text = await helperComplete(conn, 'mainquest', { system: 'You keep continuity notes for an ongoing roleplay story. Reply with ONE JSON object and nothing else. Every character is an adult.', messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: 500, temperature: 0.5, signal });
+  const o = extractJson(text) || {};
+  if (!str(o.title)) return null;
+  return { title: str(o.title).slice(0, 70), goal: str(o.goal).slice(0, 140), step: str(o.step).slice(0, 90), next: str(o.next).slice(0, 90), why: str(o.why).slice(0, 160) };
+}
+// Keep the suggestion: the finished main quest moves to Done, the suggestion becomes the main quest.
+export function takeMainOffer(chat, edit = null) {
+  const o = { ...(chat.mainOffer || {}), ...(edit || {}) };
+  if (!str(o.title)) return;
+  if (chat.main?.title) (chat.mainDone ||= []).push(chat.main);
+  chat.main = { id: uid(), title: o.title, goal: o.goal || '', steps: o.step ? [{ text: o.step, at: Date.now() }] : [], next: o.next || '', state: 'open', from: 'story', at: Date.now() };
+  chat.mainOffer = null;
 }
 
 // ---------- the quest line (drawer card and Quests page) ----------

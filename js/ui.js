@@ -275,7 +275,7 @@ export function openMenu(anchor, items, { onClose, spotlight } = {}) {
         ? endGroup() + '<hr role="separator">'
         : it.group
         ? endGroup() + ((inGroup = true), `<div role="group" aria-labelledby="${gid}-${i}"><div class="grp" id="${gid}-${i}">${esc(it.group)}</div>`)
-        : `<button type="button" role="menuitem" data-i="${i}" class="${it.danger ? 'danger' : ''}" style="animation-delay:${0.03 * i}s"><span class="mi">${icon(it.icon, 16)}</span>${esc(it.label)}</button>`
+        : `<button type="button" role="menuitem" data-i="${i}" class="${it.danger ? 'danger' : ''}${it.icon ? '' : ' plain'}" style="animation-delay:${0.03 * i}s">${it.icon ? `<span class="mi">${icon(it.icon, 16)}</span>` : ''}${esc(it.label)}</button>`
     )
     .join('') + endGroup();
   // The catcher takes taps everywhere, including inside the spotlight cut-out, so the menu always closes.

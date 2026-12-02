@@ -2,7 +2,7 @@
 // to its steps), side quests, what you carry, and everything finished under Done.
 import { S, getChat, saveChat, character, interchange, isInterchangeId, connectionFor, personaFor, castOf } from '../store.js';
 import { readLine } from '../chronicle.js';
-import { advOn, questLineHTML, mainOpen, readMainQuest, catchUp } from '../adventure.js';
+import { advOn, questLineHTML, mainOpen, readMainQuest, catchUp, takeMainOffer } from '../adventure.js';
 import { compileSheet } from '../blueprint.js';
 import { esc, uid, agoLong } from '../util.js';
 import { topbar, icon, toggleRow, bindSwitch, openSheet, confirmSheet, toast, clearToasts } from '../ui.js';
@@ -36,6 +36,11 @@ export async function adventureView(id) {
   const mainHTML = () => {
     if (!chat.main?.title) return `<p class="ad-none">No main quest yet. ${card.text.trim() ? 'Read it from the card, write one, or let the story set it.' : 'Write one, or let the story set it.'}</p>
         <div class="ad-mq-acts">${underway() ? catchChip() : card.text.trim() ? `<button type="button" class="ad-chip press" id="adCard">${icon('book', 16)}Read the card</button>` : ''}<button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}Write one</button></div>`;
+    if (!mainOpen(chat) && chat.mainOffer) {
+      const o = chat.mainOffer;
+      return `<p class="ad-none">The main quest is finished. Next main quest?</p><div class="ad-offer"><b>${esc(o.title)}</b>${o.goal ? `<p>${esc(o.goal)}</p>` : ''}${o.next ? `<p><span class="ql-nl">Next</span> ${esc(o.next)}</p>` : ''}${o.why ? `<p class="mq-why">${esc(o.why)}</p>` : ''}</div>
+        <div class="ad-mq-acts"><button type="button" class="ad-chip press keep" data-mo="keep">Keep it</button><button type="button" class="ad-chip press" data-mo="edit">${icon('edit', 16)}Edit</button><button type="button" class="ad-chip press" data-mo="skip">Skip</button></div>`;
+    }
     if (!mainOpen(chat)) return `<p class="ad-none">The main quest is finished. It’s under Done.</p><div class="ad-mq-acts"><button type="button" class="ad-chip press" data-add="m">${icon('plus', 16)}New main quest</button>${catchChip()}</div>`;
     return questLineHTML(chat, { color: card.color, cls: 'ql-page', extra: `<div class="ad-mq-acts"><button type="button" class="ad-chip press ad-edit" data-main>${icon('edit', 16)}Edit</button>${catchChip()}</div>` });
   };
@@ -127,6 +132,14 @@ export async function adventureView(id) {
         const add = e.target.closest('[data-add]');
         if (e.target.closest('#adCard')) return proposeFromCard(false);
         if (e.target.closest('#adCatch')) return runCatchUp();
+        const mo = e.target.closest('[data-mo]');
+        if (mo && chat.mainOffer) {
+          if (mo.dataset.mo === 'edit') return mainSheet(chat, null, redraw, { proposal: { ...chat.mainOffer, offer: true } });
+          if (mo.dataset.mo === 'keep') takeMainOffer(chat);
+          else chat.mainOffer = null;
+          saveChat(chat).then(redraw);
+          return;
+        }
         if (e.target.closest('[data-main]')) return mainSheet(chat, chat.main, redraw);
         if (q) questSheet(chat, chat.quests.find((x) => x.id === q.dataset.q), redraw);
         else if (it) itemSheet(chat, chat.items.find((x) => x.id === it.dataset.i), redraw);
@@ -193,13 +206,13 @@ function mainSheet(chat, m, after, { proposal } = {}) {
   const d = m ? { ...m, steps: [...(m.steps || [])] } : { id: uid(), title: proposal?.title || '', goal: proposal?.goal || '', steps: proposal?.step ? [{ text: proposal.step, at: Date.now() }] : [], next: proposal?.next || '', state: 'open', from: proposal ? 'card' : 'you' };
   openSheet({
     label: proposal ? 'Main quest from the card' : m ? 'Main quest' : 'New main quest',
-    html: `<h2 class="sheet-title">${proposal ? 'Main quest from the card' : m ? 'Main quest' : 'New main quest'}</h2>
-      ${proposal ? `<p class="sheet-p">Read from the card. Keep it, edit it, or skip it and let the story set one.</p>` : ''}
+    html: `<h2 class="sheet-title">${proposal?.offer ? 'Next main quest' : proposal ? 'Main quest from the card' : m ? 'Main quest' : 'New main quest'}</h2>
+      ${proposal ? `<p class="sheet-p">${proposal.offer ? 'Suggested from where the story is now.' : 'Read from the card.'} Keep it, edit it, or skip it and let the story set one.</p>` : ''}
       <div class="field"><div class="flabel"><label for="mqT">Main quest</label></div><input class="input" id="mqT" maxlength="70" value="${esc(d.title)}" placeholder="e.g. Join the hero party" autocomplete="off"></div>
       <div class="field" style="margin-top:12px"><div class="flabel"><label for="mqG">Goal</label></div><input class="input" id="mqG" maxlength="140" value="${esc(d.goal || '')}" placeholder="What finishing it looks like" autocomplete="off"></div>
       <div class="field" style="margin-top:12px"><div class="flabel"><label for="mqS">${proposal ? 'Where it starts' : 'Steps so far, one per line'}</label></div><textarea class="input area" id="mqS" rows="${proposal ? 2 : 4}" placeholder="The last line is where it stands now">${esc(d.steps.map((x) => x.text).join('\n'))}</textarea></div>
       <div class="field" style="margin-top:12px"><div class="flabel"><label for="mqN">Next to do</label></div><input class="input" id="mqN" maxlength="90" value="${esc(d.next || '')}" placeholder="The next thing to do" autocomplete="off"></div>
-      ${proposal ? (proposal.why ? `<p class="mq-why">From the card: “${esc(proposal.why)}”</p>` : '') : `
+      ${proposal ? (proposal.why ? `<p class="mq-why">${proposal.offer ? esc(proposal.why) : `From the card: “${esc(proposal.why)}”`}</p>` : '') : `
       <p class="tx-lbl">State</p><div class="ad-states" role="radiogroup" aria-label="State">${STATES.map(([k, l]) => `<button type="button" class="press" role="radio" aria-checked="${(d.state || 'open') === k}" data-st="${k}">${l}</button>`).join('')}</div>`}
       <div class="ad-acts">${proposal ? '<button type="button" class="btn-primary plate press" id="mqSkip"><span>Skip</span></button>' : m ? `<button type="button" class="btn-text danger press" id="mqDel">${icon('trash', 16)}Delete</button>` : '<span></span>'}<button type="button" class="btn-primary press" id="mqSave"><span>${proposal ? 'Keep it' : 'Save'}</span></button></div>`,
     onMount(s, close) {
@@ -219,6 +232,7 @@ function mainSheet(chat, m, after, { proposal } = {}) {
         d.at = Date.now();
         // A new main quest after a finished one: the finished one stays under Done.
         if (!m && chat.main?.title && chat.main.state && chat.main.state !== 'open') (chat.mainDone ||= []).push(chat.main);
+        if (proposal?.offer) chat.mainOffer = null;
         chat.main = { ...d, ...(proposal ? {} : { set: true }) };
         await saveChat(chat);
         close();
