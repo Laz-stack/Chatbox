@@ -1473,7 +1473,7 @@ export async function chatView(id, focusId = null) {
         // Only what's still going: finished quests live on the Quests page.
         const side = (chat.quests || []).filter((q) => q.state === 'open');
         const items = chat.items || [];
-        const main = mainOpen(chat) ? `<div class="act-k">MAIN QUEST</div>${questLineHTML(chat, { color: ix ? '#ECECEC' : ch.line?.color, cls: 'ql-card' })}` : '';
+        const main = mainOpen(chat) ? `<div class="act-k">MAIN QUEST</div>${questLineHTML(chat, { color: ix ? null : ch.line?.color, cls: 'ql-card', ground: '#CCCCCC', short: true })}` : '';
         const sides = side.length ? `<div class="act-k act-hk">SIDE QUESTS · ${side.length}</div>${side.slice(0, 3).map((q) => `<div class="act-r"><span><b class="act-n">${esc(q.title)}</b>${q.twist ? ' <em class="q-tw">Twist</em>' : ''}</span></div>`).join('')}${side.length > 3 ? `<p class="act-more">and ${side.length - 3} more</p>` : ''}` : '';
         const carry = items.length ? `<div class="act-k act-hk">YOU CARRY</div><div class="act-chips">${items.slice(0, 8).map((i) => `<span>${esc(i.name)}${i.qty > 1 ? ` ×${i.qty}` : ''}</span>`).join('')}</div>` : '';
         const none = !main && !sides && !carry ? `<div class="act-k">QUESTS</div><b>Nothing going on yet</b><p>Quests and things you pick up appear here as the story sets them.</p>` : '';
@@ -1541,7 +1541,7 @@ export async function chatView(id, focusId = null) {
         const card = root.querySelector('#actCard');
         card.innerHTML = cardHTML(b, o);
         card.hidden = !card.innerHTML;
-        card.querySelector('a,button')?.focus({ preventScroll: true });
+        card.querySelector('summary, a, button')?.focus({ preventScroll: true });
       };
       setTimeout(() => dr.querySelector('.act-tile')?.focus({ preventScroll: true }), 120);
     }

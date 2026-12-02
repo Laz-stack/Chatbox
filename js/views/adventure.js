@@ -13,10 +13,10 @@ const STATES = [['open', 'Open'], ['done', 'Done'], ['failed', 'Failed']];
 function cardOf(chat) {
   if (isInterchangeId(chat.characterId)) {
     const ix = interchange(chat.characterId);
-    return { text: [ix?.world, ix?.scene, ...(ix?.people || []).map((p) => `${p.name}: ${p.tagline || ''}`)].filter(Boolean).join('\n\n'), who: ix?.people?.[0], color: '#ECECEC' };
+    return { text: [ix?.world, ix?.scene, ...(ix?.people || []).map((p) => `${p.name}: ${p.tagline || ''}`)].filter(Boolean).join('\n\n'), who: ix?.people?.[0], color: null };
   }
   const ch = character(chat.characterId);
-  return { text: [ch?.tagline, ch?.scenario, ch ? compileSheet(ch) : '', ch?.firstMessage].filter((x) => String(x || '').trim()).join('\n\n'), who: ch, color: ch?.line?.color || '#ECECEC' };
+  return { text: [ch?.tagline, ch?.scenario, ch ? compileSheet(ch) : '', ch?.firstMessage].filter((x) => String(x || '').trim()).join('\n\n'), who: ch, color: ch?.line?.color || null };
 }
 
 export async function adventureView(id) {
@@ -40,13 +40,15 @@ export async function adventureView(id) {
     const open = chat.quests.filter((q) => q.state === 'open');
     const closed = chat.quests.filter((q) => q.state !== 'open');
     const mainDone = chat.main?.title && !mainOpen(chat);
+    const oldMains = (chat.mainDone || []).slice().reverse();
+    const doneMain = (m) => `<div class="ad-r closed"><span class="ad-t"><b>${esc(m.title)} <em class="q-tw">Main</em></b><small>${esc(m.steps?.at(-1)?.text || '')}</small></span><span class="ad-s">${m.state === 'failed' ? 'Failed' : 'Done'}</span></div>`;
     return `<section class="ad-sec" aria-labelledby="adM"><h2 class="ad-k" id="adM">Main quest${chat.main?.from === 'card' ? ' · from the card' : ''}</h2><div class="ad-mq">${mainHTML()}</div></section>
       <section class="ad-sec" aria-labelledby="adQ"><h2 class="ad-k" id="adQ">Side quests${open.length ? ` · ${open.length}` : ''}</h2>
         <div class="ad-list">${open.length ? open.map(qRow).join('') : `<p class="ad-none">${closed.length ? 'None going on now.' : 'None yet. They appear as the story gives you real goals.'}</p>`}
         <button type="button" class="ad-add press" data-add="q">${icon('plus', 17)}Add a side quest</button></div></section>
       <section class="ad-sec" aria-labelledby="adI"><h2 class="ad-k" id="adI">You carry${chat.items.length ? ` · ${chat.items.length}` : ''}</h2>
         <div class="ad-items">${chat.items.map((it) => `<button type="button" class="ad-chip press" data-i="${esc(it.id)}">${esc(it.name)}${it.qty > 1 ? ` <em>×${it.qty}</em>` : ''}</button>`).join('')}<button type="button" class="ad-chip add press" data-add="i">${icon('plus', 16)}Add an item</button></div></section>
-      ${mainDone || closed.length ? `<section class="ad-sec" aria-labelledby="adD"><h2 class="ad-k" id="adD">Done</h2><div class="ad-list">${mainDone ? `<button type="button" class="ad-r press closed" data-main><span class="ad-t"><b>${esc(chat.main.title)} <em class="q-tw">Main</em></b><small>${esc(chat.main.steps?.at(-1)?.text || '')}</small></span><span class="ad-s">${chat.main.state === 'done' ? 'Done' : 'Failed'}</span></button>` : ''}${closed.map(qRow).join('')}</div></section>` : ''}`;
+      ${mainDone || oldMains.length || closed.length ? `<section class="ad-sec" aria-labelledby="adD"><h2 class="ad-k" id="adD">Done</h2><div class="ad-list">${mainDone ? `<button type="button" class="ad-r press closed" data-main><span class="ad-t"><b>${esc(chat.main.title)} <em class="q-tw">Main</em></b><small>${esc(chat.main.steps?.at(-1)?.text || '')}</small></span><span class="ad-s">${chat.main.state === 'done' ? 'Done' : 'Failed'}</span></button>` : ''}${oldMains.map(doneMain).join('')}${closed.map(qRow).join('')}</div></section>` : ''}`;
   };
   const sw = () => `<div class="ad-tog">${toggleRow('adOn', 'Adventure mode', 'Remembers the main quest, side quests and what you carry, and keeps them in the side drawer. Checked in the background every couple of replies.', advOn(chat), 'Main quest, side quests and items')}
       ${toggleRow('adDice', 'Dice rolls', 'A d20 button by the message box, and a roll on risky actions. The character is told the result.', !!chat.adv?.dice, 'A d20 for risky actions')}
@@ -141,6 +143,8 @@ function mainSheet(chat, m, after, { proposal } = {}) {
         const nx = s.querySelector('#mqN');
         if (nx) d.next = nx.value.trim().slice(0, 90);
         d.at = Date.now();
+        // A new main quest after a finished one: the finished one stays under Done.
+        if (!m && chat.main?.title && chat.main.state && chat.main.state !== 'open') (chat.mainDone ||= []).push(chat.main);
         chat.main = { ...d, ...(proposal ? {} : { set: true }) };
         await saveChat(chat);
         close();

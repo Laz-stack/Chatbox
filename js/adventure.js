@@ -78,7 +78,7 @@ export function advBrief(chat) {
 export const advAsk = (you) =>
   `\nAdventure: also return "main":{}, "quests":[] and "items":[].\n` +
   `main: the story's main quest (main_quest_now). If this part moved it to a clearly new stage, return {"step":"where it stands now, 4 to 10 words","next":"the next milestone if the story makes it obvious, else \"\"","state":"open"}; use state "done" or "failed" only when the overarching goal itself was finally reached or lost. ` +
-  `If main_quest_now is "none" and this part clearly sets one overarching goal for the whole story, return {"title":"3 to 7 words","step":"where it starts"}. Otherwise return {}. Small events are never main-quest steps.\n` +
+  `If main_quest_now is "none" (or its state is done or failed) and this part clearly sets one overarching goal for the whole story, return {"title":"3 to 7 words","step":"where it starts"}. Otherwise return {}. Small events are never main-quest steps.\n` +
   `quests (side quests): only real quests, a goal with a clear objective that someone gave ${you} or that ${you} explicitly took on, which will take more than this one scene (for example "Find the missing shipment", "Learn who hired the thugs"). ` +
   `Never count chores, errands finished in a moment, small talk, feelings, moment-to-moment actions ("walk her home", "order a drink"), or steps of the main quest. ` +
   `Lines marked (twist) are sudden events: one becomes a side quest only if it opens a thread that outlasts the scene; a fight or surprise that ends right there is not a quest. ` +
@@ -95,20 +95,27 @@ export function applyAdv(chat, res, msgId) {
   if (mq) {
     const step = str(mq.step).slice(0, 90);
     const next = str(mq.next).slice(0, 90);
-    if (!chat.main?.title && str(mq.title)) {
+    if (str(mq.title) && !mainOpen(chat)) {
+      // No main quest yet, or the last one is finished: the story sets a new one (a finished one moves to Done).
+      const prevMain = chat.main?.title ? chat.main : null;
+      if (prevMain) (chat.mainDone ||= []).push(prevMain);
       chat.main = { id: uid(), title: str(mq.title).slice(0, 70), steps: step ? [{ text: step, at: Date.now(), msgId }] : [], next, state: 'open', from: 'story', at: Date.now() };
-      changes.push({ kind: 'main', created: true, title: chat.main.title });
+      changes.push({ kind: 'main', created: true, id: chat.main.id, title: chat.main.title, prevMain });
     } else if (mainOpen(chat)) {
       const m = chat.main;
-      const prev = { n: (m.steps || []).length, next: m.next || '', state: m.state || 'open' };
+      m.id ||= uid();
+      const prev = { next: m.next || '', state: m.state || 'open' };
       const state = ['open', 'done', 'failed'].includes(mq.state) ? mq.state : 'open';
       const moved = step && norm(step) !== norm(mainStep(chat)) && !(m.steps || []).some((x) => norm(x.text) === norm(step));
-      if (moved) (m.steps ||= []).push({ text: step, at: Date.now(), msgId });
+      if (moved) {
+        (m.steps ||= []).push({ text: step, at: Date.now(), msgId });
+        if (m.steps.length > 30) m.steps = m.steps.slice(-30);
+      }
       if (moved || state !== 'open') {
         m.next = state === 'open' ? next : '';
         m.state = state;
         m.at = Date.now();
-        changes.push({ kind: 'main', title: m.title, step: moved ? step : '', state, prev });
+        changes.push({ kind: 'main', id: m.id, msgId, title: m.title, step: moved ? step : '', state, prev });
       }
     }
   }
@@ -156,13 +163,19 @@ export function applyAdv(chat, res, msgId) {
 export function undoAdv(chat, changes) {
   for (const c of [...(changes || [])].reverse()) {
     if (c.kind === 'main') {
-      if (!chat.main || chat.main.set) continue;
-      if (c.created) chat.main = null;
-      else if (c.prev) {
-        chat.main.steps = (chat.main.steps || []).slice(0, c.prev.n);
+      if (chat.main?.id !== c.id) continue; // a different main quest now: leave it alone
+      if (c.created) {
+        if (chat.main.set) continue; // you edited it: keep it
+        chat.main = c.prevMain || null;
+        if (c.prevMain) chat.mainDone = (chat.mainDone || []).filter((x) => x !== c.prevMain && x.id !== c.prevMain.id);
+        continue;
+      }
+      // Take back the step this reply added (even after your edits), and its next stop and state.
+      if (c.step) chat.main.steps = (chat.main.steps || []).filter((x) => !(x.msgId === c.msgId && x.text === c.step));
+      if (c.prev && !chat.main.set) {
         chat.main.next = c.prev.next;
         chat.main.state = c.prev.state;
-      }
+      } else if (c.prev && c.state !== 'open') chat.main.state = c.prev.state;
       continue;
     }
     if (c.kind === 'quest') {
@@ -223,18 +236,39 @@ export async function readMainQuest({ cardText, you, conn, signal }) {
 }
 
 // ---------- the quest line (drawer card and Quests page) ----------
+const hexRgb = (h) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim());
+  return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+};
+const lum = ([r, g, b]) => [r, g, b].map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+// The character's line colour, nudged toward ink or cream until it stands out (3:1) on the ground.
+export function readable(color, ground) {
+  const g = hexRgb(ground);
+  let c = hexRgb(color);
+  if (!g || !c) return null;
+  const to = lum(g) > 0.4 ? [10, 10, 10] : [236, 236, 236];
+  for (let k = 0; k < 10 && ratio(c, g) < 3; k++) c = c.map((v, i) => Math.round(v + (to[i] - v) * 0.2));
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
 // The main quest as a route line: only the header shows until it's opened (steps passed, the one
-// you're at, the next stop if known). color: the character's own line colour.
-export function questLineHTML(chat, { color = '#ECECEC', open = false, cls = '', extra = '' } = {}) {
+// you're at, the next stop if known). color: the character's own line colour. short: the drawer
+// card shows only the last two stops passed.
+export function questLineHTML(chat, { color, open = false, cls = '', extra = '', ground = '#1E1E1E', short = false } = {}) {
   const m = chat.main;
   if (!m?.title) return '';
-  const steps = m.steps || [];
-  const n = steps.length;
+  const ink = lum(hexRgb(ground) || [30, 30, 30]) > 0.4 ? '#0A0A0A' : '#ECECEC';
+  const col = (color && readable(color, ground)) || ink;
+  const all = m.steps || [];
+  const n = all.length;
   const st = m.state || 'open';
+  const shown = short && n > 3 ? all.slice(-3) : all;
+  const hidden = n - shown.length;
   const sub = st === 'done' ? 'Done' : st === 'failed' ? 'Failed' : n ? `Step ${n}` : 'Just started';
   const rows =
-    steps.map((x, i) => `<li class="ql-st${i === n - 1 && st === 'open' ? ' now' : ' past'}">${esc(x.text)}</li>`).join('') +
-    (st === 'open' && m.next ? `<li class="ql-st next">${esc(m.next)}</li>` : '') +
+    (hidden ? `<li class="ql-more">${hidden} earlier stop${hidden === 1 ? '' : 's'}</li>` : '') +
+    shown.map((x, i) => (i === shown.length - 1 && st === 'open' ? `<li class="ql-st now" aria-current="step"><span class="vh">Now: </span>${esc(x.text)}</li>` : `<li class="ql-st past"><span class="vh">Passed: </span>${esc(x.text)}</li>`)).join('') +
+    (st === 'open' && m.next ? `<li class="ql-st next"><span class="vh">Next stop: </span>${esc(m.next)}</li>` : '') +
     (!n ? `<li class="ql-st next">The story hasn’t moved it on yet</li>` : '');
-  return `<details class="ql ${cls}"${open ? ' open' : ''} style="--ql:${esc(color)}"><summary><span class="ql-h"><b>${esc(m.title)}</b><small>${sub}</small></span><i class="ql-chev" aria-hidden="true"></i></summary><ol class="ql-line" aria-label="Progress">${rows}</ol>${extra}</details>`;
+  return `<details class="ql ${cls}"${open ? ' open' : ''} style="--ql:${esc(col)}"><summary><span class="ql-h"><b>${esc(m.title)}</b><small>${sub}</small></span><i class="ql-chev" aria-hidden="true"></i></summary><ol class="ql-line" aria-label="Progress">${rows}</ol>${extra}</details>`;
 }
