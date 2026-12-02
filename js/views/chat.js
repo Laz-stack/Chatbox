@@ -847,7 +847,7 @@ export async function chatView(id, focusId = null) {
       if (scroll) toBottom(true);
     }
     const writeChip = () => `<button type="button" class="press" data-chip="write">${icon('edit', 16)}Write for me</button>`;
-    const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>` + gameChip();
+    const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>`;
     // A mini-game that fits the last reply (cards, dice, a lock, a riddle, a chase, a target), found by plain word matching.
     const gamesOn = () => S.settings.games !== 'off';
     const gameChip = () => {
@@ -865,7 +865,7 @@ export async function chatView(id, focusId = null) {
       if (scene) {
         if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time' || last.dir === 'twist' || last.dir === 'game')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
         // After a reply, the reply's own actions come first; the steering choices follow the separator.
-        if (last?.role === 'assistant' && !last.first) h += `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
+        if (last?.role === 'assistant' && !last.first) h += gameChip() + `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
         h += Object.entries(STEER).map(([k, s]) => `<button type="button" class="press" data-steer="${k}">${icon(s.icon, 16)}${s.label}</button>`).join('');
         chips.innerHTML = h;
         chips.scrollLeft = 0;
@@ -874,7 +874,7 @@ export async function chatView(id, focusId = null) {
       }
       if (last?.role === 'assistant' && last.first) h = writeChip();
       if (last?.role === 'assistant' && !last.first) {
-        h = `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>` + writeChip() + twistChip();
+        h = gameChip() + `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>` + writeChip() + twistChip();
         if (ix) h += `<button type="button" class="press" data-chip="reply">${icon('chev', 16)}${!isMode(chat.next) ? esc(speakerOf({ speaker: chat.next }).name) + ' speaks' : 'Next line'}</button>`;
       }
       else if (last?.role === 'user') h = `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get a reply</button>`;

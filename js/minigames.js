@@ -17,14 +17,25 @@ export const GAMES = {
   aim: { title: 'Aim', when: 'Arrows, darts, throwing' },
 };
 
-// Which game fits the last reply. Plain word matching on this phone: no model call.
+// A drawn mark for each game (the picker tiles).
+const MARK = {
+  cards: '<rect x="9" y="7" width="17" height="24" rx="3" transform="rotate(-10 17 19)"/><rect x="16" y="9" width="17" height="24" rx="3" fill="var(--cream)" stroke="var(--plate)" stroke-width="2"/>',
+  dice: '<rect x="8" y="8" width="24" height="24" rx="6" fill="var(--cream)"/><g fill="var(--plate)"><circle cx="14" cy="14" r="2.4"/><circle cx="20" cy="20" r="2.4"/><circle cx="26" cy="26" r="2.4"/></g>',
+  lock: '<path d="M13 18v-4a7 7 0 0 1 14 0v4" fill="none" stroke="var(--cream)" stroke-width="3.4"/><rect x="9" y="18" width="22" height="16" rx="4" fill="var(--cream)"/><path d="M20 23v5" stroke="var(--plate)" stroke-width="3" stroke-linecap="round"/>',
+  riddle: '<circle cx="20" cy="20" r="14" fill="none" stroke="var(--cream)" stroke-width="3.4"/><path d="M16 16a4 4 0 1 1 5.5 3.7c-1 .5-1.5 1.2-1.5 2.3v1" fill="none" stroke="var(--cream)" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="27.5" r="1.9" fill="var(--cream)"/>',
+  chase: '<g stroke="var(--cream)" stroke-width="2" stroke-dasharray="3 3"><path d="M15 6v28M25 6v28"/></g><rect x="4" y="11" width="9" height="4" rx="2" fill="var(--muted)"/><rect x="27" y="18" width="9" height="4" rx="2" fill="var(--muted)"/><circle cx="20" cy="29" r="4" fill="var(--cream)"/>',
+  aim: '<circle cx="20" cy="20" r="14" fill="none" stroke="var(--cream)" stroke-width="3"/><circle cx="20" cy="20" r="8" fill="none" stroke="var(--cream)" stroke-width="3"/><circle cx="20" cy="20" r="2.6" fill="var(--cream)"/>',
+};
+
+// Which game fits the last reply. Plain phrase matching on this phone (no model call), and only on
+// phrases that really mean a game, so ordinary prose ("her chest", "she bows") doesn't offer one.
 const CUES = [
-  ['cards', /\b(cards?|deck|deal(s|t|ing)?|poker|blackjack|twenty-one|hand of)\b/i],
-  ['dice', /\b(dice|die roll|roll(s|ed)? the|gambl\w*|wager)\b/i],
-  ['lock', /\b(lock(ed|s)?|lockpick\w*|padlock|chest|vault|cuffs?|shackles?)\b/i],
-  ['riddle', /\b(riddles?|puzzle|answer me|solve (this|it)|guess what)\b/i],
-  ['chase', /\b(run!|chas(e|ing|ed)|pursu\w+|flee\w*|escape|after (you|us|them)|catch (you|us|them))\b/i],
-  ['aim', /\b(arrows?|bows?|darts?|target|throw(s|ing)?|aim(s|ed|ing)?|archery|knife throw)\b/i],
+  ['cards', /\b(deck of cards|playing cards|cards? game|game of cards|deals? (the |a |out )?cards|(shuffles?|shuffled|shuffling) the (deck|cards)|poker|blackjack|twenty-one|a hand of cards)\b/i],
+  ['dice', /\b(dice|roll(s|ed)? the bones|game of bones|a die\b)/i],
+  ['lock', /\b(pick(s|ed|ing)? (the |a |its )?locks?|lockpick\w*|locked (door|chest|gate|box|drawer|cell|vault|safe)|padlock\w*|unlock (the|it))\b/i],
+  ['riddle', /\b(riddles?|answer my riddle|solve (this|my) (riddle|puzzle))\b/i],
+  ['chase', /\b(run!|chas(es|ed|ing) (you|us|them|after)|give chase|pursu(e|es|ed|ing|it)|on (your|our|their) heels|they'?re coming|flee(s|ing)?\b|catch (you|us|them)!?)/i],
+  ['aim', /\b(bow and arrows?|arrows?|archery|darts?|dartboard|knife[- ]throw\w*|throwing knives?|take aim|hit the (target|bullseye|mark)|bullseye)\b/i],
 ];
 export function detectGame(text) {
   const t = String(text || '');
@@ -36,12 +47,49 @@ const LVL = { calm: 0, tense: 1, deadly: 2 };
 const isDemo = (conn) => !conn || PROVIDERS[conn.provider]?.format === 'demo';
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// With reduced motion the needle and marker still move (the game is the motion), but slower and evenly.
+const pace = () => (reduced() ? 0.4 : 1);
+// A sharp canvas on a phone screen: the backing store follows the screen's pixel density.
+function sharp(cv, w, h) {
+  const r = Math.min(3, window.devicePixelRatio || 1);
+  cv.width = w * r;
+  cv.height = h * r;
+  cv.style.width = `${w}px`;
+  const g = cv.getContext('2d');
+  g.setTransform(r, 0, 0, r, 0, 0);
+  return g;
+}
+// Frame-rate independent motion: the step is per 1/60 s, whatever the screen's refresh rate.
+function ticker(step) {
+  let raf = 0;
+  let last = 0;
+  const loop = (t) => {
+    const dt = last ? Math.min(50, t - last) : 16.67;
+    last = t;
+    step(dt / 16.67);
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  return () => cancelAnimationFrame(raf);
+}
+
+// Riddle answers: compare like with like (case, accents, punctuation, a/an/the, a plural s).
+const norm = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\p{L}\p{N}\s'-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(an?|the) /, '')
+    .replace(/s$/, '');
 
 const RIDDLES = [
-  { q: 'I run the length of the city, yet never take a step. Trains lean on me all night. What am I?', a: ['rail', 'rails', 'track', 'tracks', 'railway', 'line'], hint: 'You may be standing near one right now.' },
-  { q: 'The more of me you take, the more you leave behind. What am I?', a: ['footstep', 'footsteps', 'steps', 'step'], hint: 'Look down while you walk.' },
-  { q: 'I have keys but open no doors, space but no room, and you can enter but not go inside. What am I?', a: ['keyboard', 'a keyboard'], hint: 'You may be touching one.' },
-  { q: 'I speak without a mouth and hear without ears. I have no body, but the wind brings me alive. What am I?', a: ['echo', 'an echo'], hint: 'Shout in a canyon.' },
+  { q: 'I run the length of the city, yet never take a step. Trains lean on me all night. What am I?', a: ['rail', 'track', 'railway', 'line'], hint: 'You may be standing near one right now.' },
+  { q: 'The more of me you take, the more you leave behind. What am I?', a: ['footstep', 'step'], hint: 'Look down while you walk.' },
+  { q: 'I have keys but open no doors, space but no room, and you can enter but not go inside. What am I?', a: ['keyboard'], hint: 'You may be touching one.' },
+  { q: 'I speak without a mouth and hear without ears. I have no body, but the wind brings me alive. What am I?', a: ['echo'], hint: 'Shout in a canyon.' },
 ];
 async function riddleFor({ conn, scene, signal }) {
   if (isDemo(conn)) return RIDDLES[rnd(RIDDLES.length)];
@@ -54,7 +102,7 @@ async function riddleFor({ conn, scene, signal }) {
       signal,
     });
     const o = extractJson(text);
-    const a = (Array.isArray(o.a) ? o.a : [o.a]).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);
+    const a = (Array.isArray(o.a) ? o.a : [o.a]).map((x) => String(x || '').trim()).filter((x) => norm(x));
     if (String(o.q || '').trim() && a.length) return { q: String(o.q).slice(0, 240), a, hint: String(o.hint || '').slice(0, 120) };
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -62,12 +110,15 @@ async function riddleFor({ conn, scene, signal }) {
   return RIDDLES[rnd(RIDDLES.length)];
 }
 
-// ---------- the games: each fills `box` and calls done({ outcome, line }) once ----------
+// ---------- the games: each fills `box`, speaks through ctx.say, and calls done({ outcome, line }) once ----------
 function cards(box, ctx, done) {
   const S = ['♠', '♥', '♦', '♣'];
-  let deck = [];
+  const deck = [];
   for (const s of S) for (let r = 1; r <= 13; r++) deck.push({ r, s });
-  deck.sort(() => Math.random() - 0.5);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = rnd(i + 1);
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
   const val = (h) => {
     let t = 0;
     let a = 0;
@@ -78,10 +129,11 @@ function cards(box, ctx, done) {
     while (t > 21 && a) (t -= 10), a--;
     return t;
   };
+  const SUIT = { '♠': 'spades', '♥': 'hearts', '♦': 'diamonds', '♣': 'clubs' };
+  const nm = (c) => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' })[c.r] || c.r;
   const face = (c, down) => {
-    if (down) return '<span class="mg-card down" aria-label="Face-down card"></span>';
-    const n = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.r] || c.r;
-    return `<span class="mg-card${c.s === '♥' || c.s === '♦' ? ' r' : ''}" aria-label="${n} of ${c.s}">${n}<small aria-hidden="true">${c.s}</small></span>`;
+    if (down) return '<span class="mg-card down" role="img" aria-label="Face-down card"></span>';
+    return `<span class="mg-card${c.s === '♥' || c.s === '♦' ? ' r' : ''}" role="img" aria-label="${nm(c)} of ${SUIT[c.s]}">${nm(c)}<small aria-hidden="true">${c.s}</small></span>`;
   };
   const you = [deck.pop(), deck.pop()];
   const them = [deck.pop(), deck.pop()];
@@ -90,6 +142,7 @@ function cards(box, ctx, done) {
   box.innerHTML = `<p class="mg-goal">Beat ${esc(ctx.name)} without going over 21</p>
     <div class="mg-row"><span>${esc(ctx.name)}</span><b id="mgT">?</b></div><div class="mg-hand" id="mgTH"></div>
     <div class="mg-row"><span>You</span><b id="mgY"></b></div><div class="mg-hand" id="mgYH"></div>
+    <p class="mg-note">The story waits for your hand</p>
     <div class="mg-btns"><button type="button" class="mg-b p press" id="mgHit">Hit</button><button type="button" class="mg-b press" id="mgStand">Stand</button></div>`;
   const paint = () => {
     box.querySelector('#mgYH').innerHTML = you.map((c) => face(c)).join('');
@@ -103,29 +156,32 @@ function cards(box, ctx, done) {
     paint();
     const p = val(you);
     const d = val(them);
-    box.querySelector('#mgHit').disabled = box.querySelector('#mgStand').disabled = true;
     if (p > 21) done({ outcome: 'lose', line: `You went over 21 and lost the hand of Twenty-One to ${ctx.name}.` });
     else if (d > 21 || p > d) done({ outcome: 'win', line: `You beat ${ctx.name} at Twenty-One, ${p} to ${d > 21 ? 'a bust' : d}.` });
     else if (p === d) done({ outcome: 'draw', line: `Your hand of Twenty-One against ${ctx.name} ended in a draw at ${p}.` });
     else done({ outcome: 'lose', line: `${ctx.name} won the hand of Twenty-One, ${d} to ${p}.` });
   };
   box.querySelector('#mgHit').onclick = () => {
-    you.push(deck.pop());
+    const c = deck.pop();
+    you.push(c);
     paint();
+    ctx.say(`You drew the ${nm(c)} of ${SUIT[c.s]}. You have ${val(you)}.`);
     if (val(you) > 21) end();
   };
   box.querySelector('#mgStand').onclick = end;
   paint();
+  ctx.say(`You have ${you.map((c) => `the ${nm(c)} of ${SUIT[c.s]}`).join(' and ')}: ${val(you)}. ${ctx.name} shows the ${nm(them[0])} of ${SUIT[them[0].s]}.`);
 }
 
 function dice(box, ctx, done) {
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const res = [];
   box.innerHTML = `<p class="mg-goal">Best of three against ${esc(ctx.name)}</p>
-    <div class="mg-dice"><div><span class="mg-die" id="mgD1"></span><small>You</small></div><div><span class="mg-die" id="mgD2"></span><small>${esc(ctx.name)}</small></div></div>
-    <div class="mg-tally" id="mgTally" aria-live="polite"><i></i><i></i><i></i></div>
+    <div class="mg-dice"><div><span class="mg-die" role="img" id="mgD1"></span><small>You</small></div><div><span class="mg-die" role="img" id="mgD2"></span><small>${esc(ctx.name)}</small></div></div>
+    <div class="mg-tally" id="mgTally" aria-hidden="true"><i></i><i></i><i></i></div><p class="mg-note">Roll to start</p>
     <div class="mg-btns"><button type="button" class="mg-b p press" id="mgRoll">Roll</button></div>`;
   const dEl = [box.querySelector('#mgD1'), box.querySelector('#mgD2')];
+  const note = box.querySelector('.mg-note');
   const face = (el, n) => {
     el.innerHTML = Array.from({ length: 9 }, (_, i) => `<i${PIPS[n].includes(i) ? ' class="on"' : ''}></i>`).join('');
     el.setAttribute('aria-label', `Shows ${n}`);
@@ -142,28 +198,31 @@ function dice(box, ctx, done) {
     }
     face(dEl[0], a);
     face(dEl[1], b);
-    if (a === b) return;
+    const said = `You rolled ${a}, ${ctx.name} rolled ${b}.`;
+    if (a === b) {
+      note.textContent = 'Tie, roll again';
+      return ctx.say(`${said} Tie, roll again.`);
+    }
     res.push(a > b ? 'w' : 'l');
     box.querySelector('#mgTally').innerHTML = [0, 1, 2].map((i) => `<i class="${res[i] || ''}"></i>`).join('');
     const w = res.filter((x) => x === 'w').length;
     const l = res.length - w;
-    if (w >= 2 || l >= 2) {
-      box.querySelector('#mgRoll').disabled = true;
-      done(w >= 2 ? { outcome: 'win', line: `You beat ${ctx.name} at dice, ${w} rolls to ${l}.` } : { outcome: 'lose', line: `${ctx.name} beat you at dice, ${l} rolls to ${w}.` });
-    }
+    note.textContent = a > b ? 'You take this roll' : `${ctx.name} takes this roll`;
+    ctx.say(`${said} ${note.textContent}. ${w} to ${l}.`);
+    if (w >= 2 || l >= 2) done(w >= 2 ? { outcome: 'win', line: `You beat ${ctx.name} at dice, ${w} rolls to ${l}.` } : { outcome: 'lose', line: `${ctx.name} beat you at dice, ${l} rolls to ${w}.` });
   };
 }
 
 // The timing games share a "let a dice roll decide" button for anyone who'd rather not race the clock.
+// It goes away once you've started playing, so it can't undo a bad start.
 function rollInstead(box, done, win, lose, need) {
   const b = box.querySelector('.mg-easy');
   b.onclick = () => {
     const r = 1 + rnd(20);
     box.querySelector('.mg-note').textContent = `d20 = ${r}`;
-    b.disabled = true;
-    box.querySelectorAll('.mg-b').forEach((x) => (x.disabled = true));
     done(r >= need ? { outcome: 'win', line: win + ` (a d20 roll of ${r})` } : { outcome: 'lose', line: lose + ` (a d20 roll of ${r})` });
   };
+  return () => (b.hidden = true);
 }
 
 function lock(box, ctx, done) {
@@ -175,11 +234,10 @@ function lock(box, ctx, done) {
   const pins = [];
   let run = true;
   box.innerHTML = `<p class="mg-goal">Tap when the needle is in the notch</p>
-    <canvas class="mg-cv" width="180" height="180" aria-hidden="true"></canvas>
-    <div class="mg-pins" aria-live="polite"><i></i><i></i><i></i></div><p class="mg-note">Three pins. Three misses and someone hears.</p>
+    <canvas class="mg-cv" aria-hidden="true"></canvas>
+    <div class="mg-pins" aria-hidden="true"><i></i><i></i><i></i></div><p class="mg-note">Three pins. Three misses and someone hears.</p>
     <div class="mg-btns"><button type="button" class="mg-b p press" id="mgTap">Tap</button></div><button type="button" class="mg-easy press">Let a dice roll decide</button>`;
-  const cv = box.querySelector('canvas');
-  const g = cv.getContext('2d');
+  const g = sharp(box.querySelector('canvas'), 180, 180);
   const draw = () => {
     g.clearRect(0, 0, 180, 180);
     g.lineWidth = 14;
@@ -207,33 +265,30 @@ function lock(box, ctx, done) {
     g.arc(90, 90, 9, 0, 7);
     g.fill();
   };
-  let raf = 0;
-  const loop = () => {
-    if (run && !reduced()) ang += speed;
+  const stop = ticker((k) => {
+    if (run) ang += speed * pace() * k;
     draw();
-    raf = requestAnimationFrame(loop);
-  };
-  loop();
+  });
+  const hideEasy = rollInstead(box, done, 'You picked the lock', 'You fumbled the lock and made noise', [6, 9, 12][lvl]);
   const paintPins = () => (box.querySelector('.mg-pins').innerHTML = [0, 1, 2].map((i) => `<i class="${pins[i] || ''}"></i>`).join(''));
   box.querySelector('#mgTap').onclick = () => {
     if (!run) return;
+    hideEasy();
     const d = Math.atan2(Math.sin(ang - notch), Math.cos(ang - notch));
-    const hit = reduced() ? Math.random() < 0.6 : Math.abs(d) < width + 0.04;
+    const hit = Math.abs(d) < width + 0.04;
     pins.push(hit ? 'ok' : 'miss');
     if (hit) notch = Math.random() * 6.28;
     paintPins();
-    box.querySelector('.mg-note').textContent = hit ? 'Pin set' : 'Click. Too early or too late';
     const ok = pins.filter((x) => x === 'ok').length;
     const miss = pins.length - ok;
+    box.querySelector('.mg-note').textContent = hit ? `Pin set, ${ok} of 3` : `Click. Too early or too late. ${miss} of 3 misses`;
+    ctx.say(box.querySelector('.mg-note').textContent);
     if (ok >= 3 || miss >= 3) {
       run = false;
-      box.querySelector('#mgTap').disabled = true;
-      box.querySelector('.mg-easy').disabled = true;
       done(ok >= 3 ? { outcome: 'win', line: 'You picked the lock quietly.' } : { outcome: 'lose', line: 'You fumbled the lock and made enough noise to be heard.' });
     }
   };
-  rollInstead(box, done, 'You picked the lock', 'You fumbled the lock and made noise', [6, 9, 12][lvl]);
-  return () => cancelAnimationFrame(raf);
+  return stop;
 }
 
 function riddle(box, ctx, done) {
@@ -243,16 +298,18 @@ function riddle(box, ctx, done) {
   riddleFor({ conn: ctx.conn, scene: ctx.scene, signal: ctl.signal })
     .then((r) => {
       if (!box.isConnected) return;
-      box.innerHTML = `<p class="mg-rid">${esc(r.q)}</p><p class="mg-note" aria-live="polite">3 tries</p>
+      const answers = r.a.map(norm).filter(Boolean);
+      box.innerHTML = `<p class="mg-rid">${esc(r.q)}</p><p class="mg-note">3 tries</p>
         <form class="mg-ans"><input class="mg-in" maxlength="40" placeholder="Your answer" autocomplete="off" aria-label="Your answer"><button class="mg-b p press">Answer</button></form>
         ${r.hint ? '<button type="button" class="mg-easy press">Hint (costs a try)</button>' : ''}`;
       const note = box.querySelector('.mg-note');
       const inp = box.querySelector('.mg-in');
+      ctx.say(r.q);
       box.querySelector('form').onsubmit = (e) => {
         e.preventDefault();
-        const a = inp.value.trim().toLowerCase().replace(/^(an?|the)\s+/, '').replace(/[^a-z\s'-]/g, '');
+        const a = norm(inp.value);
         if (!a || tries <= 0) return;
-        if (r.a.some((x) => a === x.replace(/^(an?|the)\s+/, '') || a.split(/\s+/).includes(x))) {
+        if (answers.includes(a)) {
           tries = 0;
           note.textContent = 'Correct';
           inp.disabled = true;
@@ -261,6 +318,7 @@ function riddle(box, ctx, done) {
         tries--;
         inp.value = '';
         note.textContent = tries ? `Not that. ${tries} ${tries === 1 ? 'try' : 'tries'} left` : `No tries left. It was "${r.a[0]}".`;
+        ctx.say(note.textContent);
         if (!tries) {
           inp.disabled = true;
           done({ outcome: 'lose', line: `You couldn't solve ${ctx.name}'s riddle (the answer was "${r.a[0]}").` });
@@ -272,7 +330,9 @@ function riddle(box, ctx, done) {
           if (tries <= 1) return;
           tries--;
           note.textContent = `${tries} tries left · ${r.hint}`;
-          h.disabled = true;
+          ctx.say(`Hint: ${r.hint}. ${tries} tries left.`);
+          h.hidden = true;
+          inp.focus();
         };
       setTimeout(() => inp.focus(), 60);
     })
@@ -282,6 +342,7 @@ function riddle(box, ctx, done) {
 
 function chase(box, ctx, done) {
   const lvl = LVL[ctx.danger] ?? 1;
+  const NAMES = ['left', 'middle', 'right'];
   let lane = 1;
   let obs = [];
   let tick = null;
@@ -289,26 +350,33 @@ function chase(box, ctx, done) {
   let hits = 0;
   box.innerHTML = `<p class="mg-goal">Tap a lane to dodge. Get past 10.</p>
     <div class="mg-track"><button type="button" class="mg-lane" data-l="0" aria-label="Left lane"></button><button type="button" class="mg-lane" data-l="1" aria-label="Middle lane"></button><button type="button" class="mg-lane" data-l="2" aria-label="Right lane"></button><span class="mg-me"></span></div>
-    <p class="mg-note" aria-live="polite">Two hits and they catch you</p>
+    <p class="mg-note">Two hits and they catch you. Arrow keys work too.</p>
     <div class="mg-btns"><button type="button" class="mg-b p press" id="mgGo">Run</button></div><button type="button" class="mg-easy press">Let a dice roll decide</button>`;
   const tr = box.querySelector('.mg-track');
   const me = box.querySelector('.mg-me');
   const move = () => (me.style.left = `${lane * 33.33 + 16.66}%`);
   move();
   tr.querySelectorAll('.mg-lane').forEach((b) => (b.onclick = () => ((lane = +b.dataset.l), move())));
+  tr.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    lane = Math.max(0, Math.min(2, lane + (e.key === 'ArrowLeft' ? -1 : 1)));
+    move();
+    tr.querySelector(`[data-l="${lane}"]`).focus();
+  });
+  const hideEasy = rollInstead(box, done, 'You got away in the chase', 'You were caught in the chase', [6, 9, 12][lvl]);
   const stop = (r) => {
     clearInterval(tick);
     tick = null;
     obs.forEach((o) => o.el.remove());
     obs = [];
-    box.querySelector('#mgGo').disabled = true;
-    box.querySelector('.mg-easy').disabled = true;
     done(r);
   };
   box.querySelector('#mgGo').onclick = () => {
     if (tick) return;
     box.querySelector('#mgGo').disabled = true;
-    box.querySelector('.mg-easy').disabled = true;
+    hideEasy();
+    tr.querySelector(`[data-l="${lane}"]`).focus({ preventScroll: true });
     tick = setInterval(
       () => {
         const h = tr.clientHeight - 44;
@@ -321,6 +389,7 @@ function chase(box, ctx, done) {
             if (o.l === lane) {
               hits++;
               box.querySelector('.mg-note').textContent = hits < 2 ? 'Hit! One more and they catch you' : 'Caught';
+              ctx.say(box.querySelector('.mg-note').textContent);
             } else passed++;
           }
           if (o.y > 7) {
@@ -331,6 +400,7 @@ function chase(box, ctx, done) {
         });
         if (hits >= 2) return stop({ outcome: 'lose', line: 'You were caught in the chase.' });
         if (passed >= 10) return stop({ outcome: 'win', line: 'You got away in the chase.' });
+        // Something coming: said once, early, so a screen reader user can move in time.
         if (Math.random() < [0.45, 0.55, 0.65][lvl]) {
           const l = rnd(3);
           const el = document.createElement('span');
@@ -339,12 +409,12 @@ function chase(box, ctx, done) {
           el.style.top = '-16px';
           tr.appendChild(el);
           obs.push({ l, y: 0, el });
+          ctx.say(`Coming, ${NAMES[l]}`);
         }
       },
       reduced() ? 720 : [520, 430, 360][lvl]
     );
   };
-  rollInstead(box, done, 'You got away in the chase', 'You were caught in the chase', [6, 9, 12][lvl]);
   return () => clearInterval(tick);
 }
 
@@ -356,9 +426,9 @@ function aim(box, ctx, done) {
   const shots = [];
   let run = true;
   box.innerHTML = `<p class="mg-goal">Three shots. Beat ${esc(ctx.name)}'s ${toBeat}.</p>
-    <canvas class="mg-cv" width="260" height="110" aria-hidden="true"></canvas><p class="mg-note" aria-live="polite">Score 0 · 3 shots</p>
+    <canvas class="mg-cv" aria-hidden="true"></canvas><p class="mg-note">Score 0 · 3 shots</p>
     <div class="mg-btns"><button type="button" class="mg-b p press" id="mgShoot">Shoot</button></div><button type="button" class="mg-easy press">Let a dice roll decide</button>`;
-  const g = box.querySelector('canvas').getContext('2d');
+  const g = sharp(box.querySelector('canvas'), 260, 110);
   const pts = (x) => {
     const d = Math.abs(x - 130);
     return d <= 10 ? 10 : d <= 34 ? 8 : d <= 70 ? 5 : d <= 110 ? 2 : 0;
@@ -369,8 +439,13 @@ function aim(box, ctx, done) {
       g.fillStyle = c;
       g.fillRect(130 - w, 41, w * 2, 28);
     }
-    g.fillStyle = '#0A0A0A';
-    for (const s of shots) g.fillRect(s - 1.5, 37, 3, 36);
+    // Where each shot landed: cream with a dark edge, readable on every band.
+    for (const s of shots) {
+      g.fillStyle = '#0A0A0A';
+      g.fillRect(s - 3, 35, 6, 40);
+      g.fillStyle = '#ECECEC';
+      g.fillRect(s - 1.5, 36, 3, 38);
+    }
     g.fillStyle = '#ECECEC';
     g.beginPath();
     g.moveTo(pos, 31);
@@ -379,30 +454,28 @@ function aim(box, ctx, done) {
     g.fill();
     g.fillRect(pos - 1, 31, 2, 48);
   };
-  let raf = 0;
-  const loop = () => {
-    if (run && !reduced()) {
-      pos += dir * [2.6, 3.2, 4][lvl];
-      if (pos > 250 || pos < 10) dir *= -1;
+  const stop = ticker((k) => {
+    if (run) {
+      pos += dir * [2.6, 3.2, 4][lvl] * pace() * k;
+      if (pos > 250) (pos = 250), (dir = -1);
+      if (pos < 10) (pos = 10), (dir = 1);
     }
     draw();
-    raf = requestAnimationFrame(loop);
-  };
-  loop();
+  });
+  const hideEasy = rollInstead(box, done, `You out-shot ${ctx.name}`, `${ctx.name} out-shot you`, [7, 10, 13][lvl]);
   box.querySelector('#mgShoot').onclick = () => {
     if (!run) return;
-    shots.push(reduced() ? 130 + (Math.random() * 120 - 60) : pos);
+    hideEasy();
+    shots.push(pos);
     const t = shots.reduce((a, s) => a + pts(s), 0);
     box.querySelector('.mg-note').textContent = `Score ${t} · ${3 - shots.length} shots left`;
+    ctx.say(`${pts(pos)} points. ${box.querySelector('.mg-note').textContent}.`);
     if (shots.length >= 3) {
       run = false;
-      box.querySelector('#mgShoot').disabled = true;
-      box.querySelector('.mg-easy').disabled = true;
       done(t > toBeat ? { outcome: 'win', line: `You out-shot ${ctx.name}, ${t} to ${toBeat}.` } : t === toBeat ? { outcome: 'draw', line: `You tied ${ctx.name}'s score of ${toBeat}.` } : { outcome: 'lose', line: `${ctx.name} out-shot you, ${toBeat} to ${t}.` });
     }
   };
-  rollInstead(box, done, `You out-shot ${ctx.name}`, `${ctx.name} out-shot you`, [7, 10, 13][lvl]);
-  return () => cancelAnimationFrame(raf);
+  return stop;
 }
 
 const PLAY = { cards, dice, lock, riddle, chase, aim };
@@ -418,22 +491,32 @@ export function openGame(ctx) {
     label: g.title,
     html: `<div class="mg-hero" style="--mg-c:${esc(ctx.ch?.line?.color || '#2EAA67')}">${ctx.ch?.avatarImage ? `<img class="mg-bg" src="${esc(ctx.ch.avatarImage)}" alt="" aria-hidden="true">` : ''}<div class="mg-pic" aria-hidden="true">${pic}</div><div class="mg-ht"><h2 class="mg-title" tabindex="-1">${esc(g.title)} with ${esc(ctx.name)}</h2></div></div>
       <div class="mg-box" id="mgBox"></div>
-      <div class="mg-end" id="mgEnd" hidden></div>`,
+      <div class="mg-end" id="mgEnd" hidden></div>
+      <p class="vh" aria-live="polite" id="mgSay"></p>`,
     onMount(s, close) {
       s.classList.add('mg-sheet');
       const box = s.querySelector('#mgBox');
       const endEl = s.querySelector('#mgEnd');
+      const sayEl = s.querySelector('#mgSay');
+      // One polite live line for everything the game wants heard (cleared first so repeats are re-read).
+      const say = (t) => {
+        sayEl.textContent = '';
+        setTimeout(() => (sayEl.textContent = t), 30);
+      };
       const done = (r) => {
         if (result) return;
         result = { ...r, kind: ctx.kind, title: g.title };
         box.querySelectorAll('.mg-btns, .mg-easy').forEach((x) => (x.hidden = true));
+        const head = r.outcome === 'win' ? 'You win' : r.outcome === 'draw' ? 'A draw' : 'You lose';
         endEl.hidden = false;
-        endEl.innerHTML = `<p class="mg-res ${r.outcome}" role="status">${r.outcome === 'win' ? 'You win' : r.outcome === 'draw' ? 'A draw' : 'You lose'}</p><p class="mg-line">${esc(r.line)}</p><button type="button" class="mg-b p press mg-back">Back to the story</button>`;
+        endEl.innerHTML = `<p class="mg-res ${r.outcome}">${head}</p><p class="mg-line">${esc(r.line)}</p><button type="button" class="mg-b p press mg-back">Back to the story</button>`;
         endEl.querySelector('.mg-back').onclick = () => close();
-        setTimeout(() => endEl.querySelector('.mg-back')?.focus({ preventScroll: true }), 60);
+        say(`${head}. ${r.line}`);
+        setTimeout(() => endEl.querySelector('.mg-back')?.focus({ preventScroll: true }), 400);
+        endEl.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
       };
       try {
-        stop = PLAY[ctx.kind](box, ctx, done) || null;
+        stop = PLAY[ctx.kind](box, { ...ctx, say }, done) || null;
       } catch (e) {
         toast('That game didn’t start.', { kind: 'err' });
         close();
@@ -446,17 +529,20 @@ export function openGame(ctx) {
   });
 }
 
-// The six, to choose from (from ⋯ › Story › Mini-games).
+// The six, to choose from (from ⋯ › Story › Mini-games): a drawn mark and a name each.
 export function openGamePicker(ctx) {
   openSheet({
     label: 'Mini-games',
     html: `<h2 class="sheet-title mg-ph" tabindex="-1">Play a mini-game</h2><p class="mg-sub">With ${esc(ctx.name)}. The result goes into the story.</p>
-      <div class="mg-pick">${Object.entries(GAMES).map(([k, g]) => `<button type="button" class="mg-tile press" data-g="${k}"><b>${esc(g.title)}</b><small>${esc(g.when)}</small></button>`).join('')}</div>`,
+      <div class="mg-pick">${Object.entries(GAMES).map(([k, g]) => `<button type="button" class="mg-tile press" data-g="${k}" aria-label="${esc(g.title)}: ${esc(g.when)}"><svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true" fill="var(--muted)">${MARK[k]}</svg><b>${esc(g.title)}</b></button>`).join('')}</div>`,
     onMount(s, close) {
-      s.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => {
-        close();
-        setTimeout(() => openGame({ ...ctx, kind: b.dataset.g }), 260);
-      }));
+      s.querySelectorAll('[data-g]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            close();
+            setTimeout(() => openGame({ ...ctx, kind: b.dataset.g }), 260);
+          })
+      );
     },
   });
 }

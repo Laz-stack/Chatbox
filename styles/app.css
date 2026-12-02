@@ -3161,3 +3161,8 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .mg-hero:has(.mg-bg) { background: var(--black); }
 .mg-ph:focus, .mg-title:focus { outline: none; }
 .mg-btns[hidden], .mg-easy[hidden] { display: none; }
+/* picker: a drawn mark and a name, no description line */
+.mg-tile { flex-direction: row; align-items: center; gap: 12px; min-height: 72px; padding: 12px 16px; }
+.mg-tile svg { flex: none; }
+.mg-tile b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-cv { height: auto; }
