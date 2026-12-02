@@ -5,6 +5,7 @@
 // alignment. Pictures load from their own links; the download stores them inside the file.
 import { esc, download, slug } from './util.js';
 import { icon, toast } from './ui.js';
+import { compileSheet } from './blueprint.js';
 
 const TAGS = new Set('a abbr b blockquote br center code del details div em figcaption figure font h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q s small span strong sub summary sup table tbody td tfoot th thead tr u ul'.split(' '));
 const DROP = new Set('script style iframe object embed form input button textarea select link meta base svg math noscript template frame frameset'.split(' '));
@@ -26,7 +27,9 @@ function fromMarkdown(t) {
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
   return String(t)
+    .replace(/^(#{1,4}\s+.+)$/gm, '\n\n$1\n\n')
     .split(/\n{2,}/)
+    .filter((b) => b.trim())
     .map((b) => {
       const h = /^(#{1,4})\s+(.*)$/.exec(b.trim());
       if (h) return `<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`;
@@ -90,7 +93,33 @@ export function cleanPage(raw) {
   walk(root);
   return root.innerHTML;
 }
-export const hasPage = (who) => !!String(who?.cardPage || '').trim();
+// The card's page: the creator's own write-up when it was kept, else one made from what the card
+// keeps (owner: older imports shouldn't need importing again): the blurb, creator and tags, the
+// cast, the scenario or world, the description, and every intro.
+// who: a character, or a group ({ ...interchange, people }). Returns { page, made } or null.
+export function cardPageOf(who) {
+  if (!who) return null;
+  if (String(who.cardPage || '').trim()) return { page: who.cardPage, made: false };
+  const sec = (title, text) => (String(text || '').trim() ? `<h2>${esc(title)}</h2>${fromMarkdown(String(text).trim())}` : '');
+  const t = (v) => String(v || '').trim();
+  const lead = t(who.blurb) || (who.narrator ? '' : t(who.tagline));
+  const meta = [t(who.creator) && `By ${esc(t(who.creator))}`, (who.tags || []).length ? (who.tags || []).slice(0, 20).map((x) => esc(String(x))).join(' · ') : ''].filter(Boolean);
+  const cast = who.people?.length
+    ? who.people.map((p) => `<li><b>${esc(p.name)}</b>${t(p.tagline) ? `: ${esc(t(p.tagline))}` : ''}</li>`).join('')
+    : (who.cast || []).map((m) => `<li><b>${esc(m.name)}</b>${t(m.about) ? `: ${esc(t(m.about).slice(0, 400))}` : ''}</li>`).join('');
+  const desc = who.people ? '' : t(who.persona) || (who.sheet ? t(compileSheet(who)) : '');
+  const intros = (who.people ? who.openings || [] : [who.firstMessage, ...(who.greetings || [])]).map(t).filter(Boolean);
+  const html = [
+    lead ? fromMarkdown(lead) : '',
+    meta.length ? `<p><small>${meta.join('<br>')}</small></p>` : '',
+    cast ? `<h2>Characters</h2><ul>${cast}</ul>` : '',
+    sec('Scenario', who.people ? who.world : who.scenario),
+    sec('Description', desc),
+    intros.map((x, i) => sec(intros.length > 1 ? `Intro ${i + 1}` : 'Intro', x)).join(''),
+  ].join('');
+  return html.replace(/<[^>]+>/g, '').trim() ? { page: html, made: true } : null;
+}
+export const hasPage = (who) => !!cardPageOf(who);
 const plainOf = (html) => {
   const d = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html').body;
   d.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
@@ -99,7 +128,7 @@ const plainOf = (html) => {
 };
 
 // Full screen, like the book view: the card's picture, its name, then the page.
-export function openCardPage({ name, picture, page, back }) {
+export function openCardPage({ name, picture, page, made = false, back }) {
   const body = cleanPage(page);
   if (!body) return toast('This card has no page of its own.');
   const view = document.createElement('div');
@@ -109,7 +138,7 @@ export function openCardPage({ name, picture, page, back }) {
   view.setAttribute('aria-label', `${name}: card page`);
   view.innerHTML = `<div class="cp-top"><button type="button" class="cp-x press" aria-label="Close the card page">${icon('x', 18)}</button><b>${esc(name)}</b>
       <button type="button" class="cp-b press" data-cp="copy" aria-label="Copy the text">${icon('copy', 17)}</button><button type="button" class="cp-b press" data-cp="save" aria-label="Download the card page">${icon('download', 17)}</button></div>
-    <div class="cp-scroll"><article class="cp-body">${picture ? `<img class="cp-hero" src="${esc(picture)}" alt="">` : ''}<h1 class="cp-name">${esc(name)}</h1>${body}</article></div>`;
+    <div class="cp-scroll"><article class="cp-body">${picture ? `<img class="cp-hero" src="${esc(picture)}" alt="">` : ''}<h1 class="cp-name">${esc(name)}</h1>${made ? `<p class="cp-made">Made from what this card keeps. Import it again to get the creator’s own page, if the card has one.</p>` : ''}${body}</article></div>`;
   document.body.appendChild(view);
   document.documentElement.classList.add('book-open');
   const app = document.getElementById('app');

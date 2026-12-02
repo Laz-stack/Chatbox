@@ -5,7 +5,7 @@ import { esc, uid, resizeImage, originalImage, download, slug, motion } from '..
 import { avatarTile, avatarSVG, PRESETS, PRESET_KEYS, EXPRESSIONS } from '../avatar.js';
 import { windowSheet, soundsLikeName } from '../scenepicker.js';
 import { exportCardPng, exportCardJson } from '../cards.js';
-import { openCardPage, hasPage } from '../cardpage.js';
+import { openCardPage, cardPageOf } from '../cardpage.js';
 import { blueprintHTML, bindBlueprint } from './blueprint-ui.js';
 import { topbar, ibtn, field, area, group, row, toggleRow, bindSwitch, bullet, icon, arrow, openSheet, openMenu, toast, confirmSheet } from '../ui.js';
 
@@ -56,7 +56,7 @@ export function editorView(id) {
       </div>
     </div>
     <div class="stack ed-list" style="gap:10px">
-      ${hasPage(d) ? `<button type="button" class="ed-d ed-page press" id="cardPg"><span class="ed-k">Card page</span><span class="ed-v">The creator’s write-up</span></button>` : ''}
+      ${cardPageOf(d) ? `<button type="button" class="ed-d ed-page press" id="cardPg"><span class="ed-k">Card page</span><span class="ed-v">${cardPageOf(d).made ? 'From the saved card' : 'The creator’s write-up'}</span></button>` : ''}
       <details class="ed-d" id="dTags"><summary><span class="ed-k">Tags</span><span class="ed-v" id="sTags"></span></summary><div class="ed-b">
         ${field('fTags', 'Tags', (d.tags || []).join(', '), { ph: 'Female, Magical, Romance', attrs: 'maxlength="200" autocomplete="off"' })}
         ${field('fTagName', 'Name on speech tags', d.tagName || '', { ph: 'Empty: their name', attrs: 'maxlength="40" autocomplete="off"' })}
@@ -100,7 +100,7 @@ export function editorView(id) {
     );
   }
   function mount(root) {
-    root.querySelector('#cardPg')?.addEventListener('click', (e) => openCardPage({ name: d.name, picture: d.avatarImage, page: d.cardPage, back: e.currentTarget }));
+    root.querySelector('#cardPg')?.addEventListener('click', (e) => openCardPage({ name: d.name, picture: d.avatarImage, ...cardPageOf(d), back: e.currentTarget }));
     $voiceHook(root);
     // Arriving with a character written from a picture: start at the name.
     if (fromDraft) setTimeout(() => root.querySelector('#fName')?.focus(), 350);
