@@ -106,6 +106,8 @@ export function markTerms(html, terms) {
       return part.replace(re, (w) => {
         const t = byName.get(w.toLowerCase().replace(/\s+/g, ' '));
         if (!t || seen.has(t.key)) return w;
+        // A name written with a capital ("Will", "Rose") isn't the everyday word ("will", "rose").
+        if (/^\p{Lu}/u.test(t.name) && /^\p{Ll}/u.test(w)) return w;
         seen.add(t.key);
         return `<span class="term" role="button" tabindex="0" data-term="${t.key.replace(/"/g, '&quot;')}" data-kind="${t.kind}">${w}</span>`;
       });

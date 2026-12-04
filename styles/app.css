@@ -3400,10 +3400,10 @@ html.book-open { overflow: hidden; }
 .at-lang:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 
 /* ---------- Who's who 6A: names you can tap, and their card ---------- */
-.term, .who[data-who] { cursor: pointer; text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 5px; text-decoration-skip-ink: none; }
+.term, .who[data-who][role='button'] { cursor: pointer; text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 5px; text-decoration-skip-ink: none; }
 .term { text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
-.who[data-who] { text-decoration-color: color-mix(in srgb, currentColor 60%, transparent); }
-.term:focus-visible, .who[data-who]:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; border-radius: 4px; }
+.who[data-who][role='button'] { text-decoration-color: color-mix(in srgb, currentColor 60%, transparent); }
+.term:focus-visible, .who[data-who][role='button']:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; border-radius: 4px; }
 .wh-ov { position: fixed; inset: 0; z-index: 900; }
 .wh-catch { position: absolute; inset: 0; }
 .wh-card { --c: var(--cream); position: fixed; padding: 14px 16px; border-radius: 22px; background: #1A1A1A; color: var(--cream); box-shadow: 0 14px 40px rgba(0, 0, 0, .6), inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); font: 600 14.5px/1.45 var(--font); animation: whIn var(--t-base) var(--out); transform-origin: var(--tx, 50%) 0; }

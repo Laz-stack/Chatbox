@@ -198,7 +198,7 @@ export async function chatView(id, focusId = null) {
   const html = `<div class="chat" id="chat" style="--accent:${lineAccent(ch.line?.color)}"><h1 class="vh">${ix ? 'Group chat' : 'Chat with'}: ${esc(ch.name)}</h1>
     <header class="chat-head">
       ${ibtn('back', 'Back', { href: listBack() })}
-      <button type="button" class="chat-who press" id="whoBtn" aria-haspopup="dialog" aria-label="${esc(ch.name)}: chat details">${ix ? groupAvatar(ix, 36) : avatarBullet(ch, 36, '', `head:${ch.id}`)}<span class="who-tx"><span class="who-n">${esc(ch.name)}</span><span class="who-s"><span class="who-meta" id="meta"><span class="dot${conn0?.provider === 'demo' ? ' demo' : ''}" id="connDot"></span><span class="ell" id="connName">${esc(connText(conn0))}</span><span id="tokPill" ${S.settings.showCounter ? '' : 'hidden'}>· <span class="num" id="tokN">…</span> tok</span><span id="noteWrap" ${!ix && chat.notes.length ? '' : 'hidden'}>· ${icon('pin', 12)}<span id="noteN">${chat.notes.length}</span></span></span><span class="tr-tag" id="trTag" ${chat.autoTr?.lang ? '' : 'hidden'} title="Translating new replies">${esc(langCode(chat.autoTr?.lang))}</span><span id="status" hidden></span></span></span></button>
+      <button type="button" class="chat-who press" id="whoBtn" aria-haspopup="dialog" aria-label="${esc(ch.name)}: chat details${chat.autoTr?.lang ? `, translating to ${esc(chat.autoTr.lang)}` : ''}">${ix ? groupAvatar(ix, 36) : avatarBullet(ch, 36, '', `head:${ch.id}`)}<span class="who-tx"><span class="who-n">${esc(ch.name)}</span><span class="who-s"><span class="who-meta" id="meta"><span class="dot${conn0?.provider === 'demo' ? ' demo' : ''}" id="connDot"></span><span class="ell" id="connName">${esc(connText(conn0))}</span><span id="tokPill" ${S.settings.showCounter ? '' : 'hidden'}>· <span class="num" id="tokN">…</span> tok</span><span id="noteWrap" ${!ix && chat.notes.length ? '' : 'hidden'}>· ${icon('pin', 12)}<span id="noteN">${chat.notes.length}</span></span></span><span class="tr-tag" id="trTag" ${chat.autoTr?.lang ? '' : 'hidden'} title="Translating new replies">${esc(langCode(chat.autoTr?.lang))}</span><span id="status" hidden></span></span></span></button>
       <button type="button" class="ck-chip press num" id="clockBtn" ${clockOn(chat) ? '' : 'hidden'} aria-haspopup="dialog" aria-label="Story time">${clockOn(chat) ? chipText(chat.clock) : ''}</button>
       <button type="button" class="snd-btn press" id="sndBtn" hidden aria-haspopup="dialog" aria-label="Sound"><span class="snd-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
       ${ibtn('more', 'Chat options', { id: 'moreBtn' })}
@@ -328,7 +328,10 @@ export async function chatView(id, focusId = null) {
     // The trailing numbered options of a reply, as cards (null when off or there are none).
     let streamingId = null; // a reply being rewritten: no cards until it's done
     // A translated message shows its translation (the AI is always sent the original).
-    const trOf = (m) => (m.tr && m.tr.alt === (m.alt || 0) && m.tr.src === textOf(m).length ? m.tr : null);
+    const trOf = (m) => {
+      const t = m.trs?.[m.alt || 0] || m.tr; // one translation per version, so swiping back doesn't translate again
+      return t && t.alt === (m.alt || 0) && t.src === textOf(m).length ? t : null;
+    };
     // What a message shows: its translation if on. Long replies are broken up on screen only (reading
     // 3A): in the bubbles layout here, in Story inside sceneParts, after each line's speaker is known.
     // Peek (translate 2C): paragraphs of a translated reply shown in the original for now (not saved).
@@ -338,6 +341,7 @@ export async function chatView(id, focusId = null) {
       if (!t) return textOf(m);
       const pk = peeks.get(m.id);
       if (!pk?.size) return t.text;
+      if (pk.has(-1)) return textOf(m);
       const op = paras(textOf(m));
       return paras(t.text).map((p, j) => (pk.has(j) && op[j] ? op[j] : p)).join('\n\n');
     };
@@ -1252,7 +1256,7 @@ export async function chatView(id, focusId = null) {
         el.classList.add('tr-wait');
         const live = document.createElement('span');
         live.className = 'tr-live';
-        live.innerHTML = `<i aria-hidden="true"></i>Writing, then translating to ${esc(chat.autoTr.lang)}…`;
+        live.innerHTML = `<i aria-hidden="true"></i>Translating to ${esc(chat.autoTr.lang)}…`;
         bubble.before(live);
       }
       ctl = new AbortController();
@@ -3308,6 +3312,7 @@ export async function chatView(id, focusId = null) {
         // A reply that changed meanwhile (edited, continued, another version) keeps waiting for its own turn.
         if (textOf(m) !== src) return;
         m.tr = { alt: m.alt || 0, src: src.length, lang, text: out };
+        (m.trs ||= {})[m.alt || 0] = m.tr;
         m.trOn = true;
         peeks.delete(m.id);
         trRuns.delete(m.id);
@@ -3322,6 +3327,8 @@ export async function chatView(id, focusId = null) {
           trRuns.delete(m.id);
           const k = chat.messages.indexOf(m);
           if (auto && k >= 0 && !destroyed && !(busy && k === chat.messages.length - 1)) rerenderMsg(k);
+          // The reply changed while it was being translated (regenerated, swiped, continued, edited): translate what it says now.
+          if (auto && k >= 0 && chat.autoTr?.lang && textOf(m) !== src && !(busy && k === chat.messages.length - 1)) autoTr(m);
         }
       }
     }
@@ -3347,8 +3354,10 @@ export async function chatView(id, focusId = null) {
       let on = !!chat.autoTr?.lang || true;
       let earlier = false;
       const was = chat.autoTr?.lang || '';
+      let undoBack = null;
       openSheet({
         label: 'Translate this chat',
+        onClose: () => undoBack?.(),
         html: `<h2 class="sheet-title">Translate this chat</h2><p class="sheet-p">New replies arrive in your language. The story is still written and sent in the original, and a tap on any paragraph shows it.</p>
           <div class="at-row"><span><b>Translate new replies</b><small>Uses your Helper connection</small></span><button type="button" class="switch press" role="switch" id="atOn" aria-checked="${on}" aria-label="Translate new replies"><span class="knob"></span></button></div>
           <p class="at-lab" id="atLab">Into</p>
@@ -3356,10 +3365,11 @@ export async function chatView(id, focusId = null) {
           <div class="at-row"><span><b>Also translate earlier replies</b><small>The last 20, one by one in the background</small></span><button type="button" class="switch press" role="switch" id="atEarly" aria-checked="false" aria-label="Also translate earlier replies"><span class="knob"></span></button></div>
           <div class="sheet-actions"><button type="button" class="btn-primary danger press" id="atGo"><span>${was ? 'Save' : 'Turn on'}</span></button></div>`,
         onMount(sh, close) {
+          undoBack = withBack(close);
           const go = sh.querySelector('#atGo span');
           const paint = () => {
             sh.querySelector('#atOn').setAttribute('aria-checked', on);
-            sh.querySelectorAll('.at-lang').forEach((b) => b.setAttribute('aria-checked', b.dataset.l === lang));
+            sh.querySelectorAll('.at-lang').forEach((b) => (b.setAttribute('aria-checked', b.dataset.l === lang), (b.tabIndex = b.dataset.l === lang ? 0 : -1)));
             sh.querySelector('.at-langs').classList.toggle('off', !on);
             go.textContent = !on ? (was ? 'Turn off' : 'Done') : was ? (was === lang ? 'Done' : 'Save') : 'Turn on';
           };
@@ -3413,31 +3423,54 @@ export async function chatView(id, focusId = null) {
       if (!t) return;
       t.hidden = !chat.autoTr?.lang;
       t.textContent = langCode(chat.autoTr?.lang);
+      root.querySelector('#whoBtn')?.setAttribute('aria-label', `${ch.name}: chat details${chat.autoTr?.lang ? `, translating to ${chat.autoTr.lang}` : ''}`);
+    }
+    // The phone's Back button closes a sheet or card opened here before it leaves the chat: the
+    // overlay gets its own history step (or takes over one it was handed).
+    function withBack(close, tok = null) {
+      if (!tok || history.state?.who !== tok) (tok = Math.random().toString(36).slice(2)), history.pushState({ who: tok }, '', location.href);
+      let done = false;
+      const onPop = () => ((done = true), removeEventListener('popstate', onPop), close());
+      addEventListener('popstate', onPop);
+      return () => {
+        removeEventListener('popstate', onPop);
+        if (!done && history.state?.who === tok) history.back();
+      };
     }
     // Peek: tap a paragraph of a translated reply to see it in the original; tap again to go back.
+    // Blocks on screen are matched to paragraphs in order, so repeated or very short lines find their own.
+    const peekBlocks = (msgEl) => [...msgEl.querySelectorAll('.bubble .scn-narr, .bubble .scn-b, .bubble .para, .bubble > p')].filter((b) => !b.parentElement.closest('.scn-narr, .scn-b, .para'));
+    const blockText = (b) => {
+      const c = (b.querySelector('.scn-t') || b).cloneNode(true);
+      c.querySelectorAll('.tr-peek-l').forEach((x) => x.remove());
+      return c.textContent;
+    };
+    function mapBlocks(msgEl, shown) {
+      const sq = shown.map(squash);
+      const out = [];
+      let j = 0;
+      for (const b of peekBlocks(msgEl)) {
+        const bn = squash(blockText(b)).slice(0, 40);
+        if (!bn) continue;
+        let f = -1;
+        for (let x = j; x < sq.length && f < 0; x++) if (sq[x] && sq[x].includes(bn)) f = x;
+        if (f < 0) continue;
+        out.push([b, (j = f)]);
+      }
+      return out;
+    }
     function peekAt(target, m, k) {
       const t = trOf(m);
       const msgEl = log.querySelector(`.msg[data-i="${k}"]`);
       if (!t || !msgEl) return;
-      const op = paras(textOf(m));
-      const tp = paras(t.text);
       const pk = peeks.get(m.id) || new Set();
       const held = target.closest('.tr-peek');
       if (held) pk.delete(+held.dataset.pk);
+      else if (paras(textOf(m)).length !== paras(t.text).length) pk.add(-1); // paragraphs don't line up: the whole original, for now
       else {
-        if (op.length !== tp.length) {
-          // The translation's paragraphs don't line up with the original's: show the whole original.
-          m.trOn = false;
-          saveChat(chat, false);
-          rerenderMsg(k);
-          return toast('Showing the whole original (its paragraphs don’t line up with the translation)');
-        }
-        const blk = target.closest('.scn-t, .scn-narr, .para, p') || target;
-        const bn = squash(blk.textContent).slice(0, 40);
-        if (!bn) return;
-        const j = tp.findIndex((p) => { const s = squash(p); return s.includes(bn) || bn.includes(s.slice(0, 40)); });
-        if (j < 0) return;
-        pk.add(j);
+        const hit = mapBlocks(msgEl, paras(rawBody(m))).find(([b]) => b.contains(target));
+        if (!hit) return;
+        pk.add(hit[1]);
       }
       if (pk.size) peeks.set(m.id, pk);
       else peeks.delete(m.id);
@@ -3448,15 +3481,11 @@ export async function chatView(id, focusId = null) {
       const m = chat.messages[k];
       const pk = peeks.get(m?.id);
       const msgEl = log.querySelector(`.msg[data-i="${k}"]`);
-      if (!pk?.size || !msgEl) return;
-      const op = paras(textOf(m));
-      const blocks = [...msgEl.querySelectorAll('.bubble .scn-narr, .bubble .scn-b, .bubble .para, .bubble > p')].filter((b) => !b.parentElement.closest('.scn-narr, .scn-b, .para'));
-      for (const j of pk) {
-        const s = squash(op[j]);
-        const hit = blocks.filter((b) => { const bn = squash((b.querySelector('.scn-t') || b).textContent).slice(0, 40); return bn && s.includes(bn); });
-        hit.forEach((b) => ((b.dataset.pk = j), b.classList.add('tr-peek')));
-        hit.at(-1)?.insertAdjacentHTML('beforeend', `<span class="tr-peek-l">${icon('talk', 13)}Original · tap to go back to ${esc(trOf(m).lang)}</span>`);
-      }
+      if (!pk?.size || !msgEl || !trOf(m)) return;
+      const hits = pk.has(-1) ? peekBlocks(msgEl).map((b) => [b, -1]) : mapBlocks(msgEl, paras(rawBody(m))).filter(([, j]) => pk.has(j));
+      hits.forEach(([b, j]) => ((b.dataset.pk = j), b.classList.add('tr-peek')));
+      const lastOf = new Map(hits.map(([b, j]) => [j, b]));
+      lastOf.forEach((b) => b.insertAdjacentHTML('beforeend', `<span class="tr-peek-l">${icon('talk', 13)}Original · tap to go back to ${esc(trOf(m).lang)}</span>`));
     }
     // ---------- Who's who (6A): tap a name for a short card ----------
     // What can be tapped: the cast (when names aren't already in colour), and named places, spells,
@@ -3489,32 +3518,35 @@ export async function chatView(id, focusId = null) {
         const p = castAll().find((x) => x.id === id) || (ix ? ix.people.find((x) => x.id === id) : null);
         const own = ch.cast?.find((x) => x.id === id);
         const c = ix ? ix.people.find((x) => x.id === id) : !ch.narrator || id === ch.id ? ch : null;
-        return { ...base, name: p?.name || base.name, kind: 'person', person: p, about: own?.about || c?.tagline || firstLine(c?.description || c?.persona), src: ix || ch.narrator ? 'In the cast' : 'From the card', color: getComputedStyle(el).getPropertyValue('--nl').trim() || null, act: { label: 'Bonds', go: () => (location.hash = `#/bonds/${encodeURIComponent(chat.id)}`) } };
+        return { ...base, name: p?.name || base.name, kind: 'person', person: p, about: own?.about || c?.tagline || firstLine(c?.description || c?.persona), src: ix || ch.narrator ? 'In the cast' : 'From the card', color: getComputedStyle(el).getPropertyValue('--nl').trim() || null, act: { label: 'Bonds', hash: `#/bonds/${encodeURIComponent(chat.id)}` } };
       }
       const lore = chatLore().find((e) => [e.title, ...(e.keys || [])].some((k) => termKey(k) === key));
       const item = (chat.items || []).find((x) => termKey(x.name) === key);
       const place = (chat.map?.places || []).find((x) => termKey(x.name) === key);
-      if (item) return { ...base, kind: 'item', about: item.note || '', src: `Item you carry${item.qty > 1 ? ` · ×${item.qty}` : ''}`, act: { label: 'Quests', go: () => (location.hash = `#/adventure/${encodeURIComponent(chat.id)}`) } };
-      if (place) return { ...base, kind: 'place', about: place.note || '', src: 'On the World map', act: { label: 'Map', go: () => (location.hash = `#/map/${encodeURIComponent(chat.id)}`) } };
-      if (lore) return { ...base, name: base.note?.name || (lore.keys || []).find((k) => termKey(k) === key) || lore.title || base.name, about: firstLine(lore.text, 240), lore, src: 'From the lorebook', act: { label: 'Lorebook', go: () => (location.hash = `#/lore/${lore.id}`) } };
+      if (item) return { ...base, kind: 'item', about: item.note || '', src: `Item you carry${item.qty > 1 ? ` · ×${item.qty}` : ''}`, act: { label: 'Quests', hash: `#/adventure/${encodeURIComponent(chat.id)}` } };
+      if (place) return { ...base, kind: 'place', about: place.note || '', src: 'On the World map', act: { label: 'Map', hash: `#/map/${encodeURIComponent(chat.id)}` } };
+      if (lore) return { ...base, name: base.note?.name || (lore.keys || []).find((k) => termKey(k) === key) || lore.title || base.name, about: firstLine(lore.text, 240), lore, src: 'From the lorebook', act: { label: 'Lorebook', hash: `#/lore/${lore.id}` } };
       return { ...base, src: 'From the story' };
     }
     // The newest message index a note talks about (-1 when it says nothing about the story yet).
     const noteAt = (n) => (n?.msgId ? chat.messages.findIndex((m) => m.id === n.msgId) : -1);
     const cardText = () => (ix ? ix.people.map((p) => `${p.name}: ${p.persona || p.description || ''}`).join('\n\n') : [ch.description, ch.persona, ch.scenario].filter(Boolean).join('\n\n'));
     let whoCard = null;
-    function closeWho(fromPop = false) {
+    // keep: leave the card's history step in place (the next screen or sheet takes it over).
+    function closeWho(fromPop = false, keep = false) {
       if (!whoCard) return;
       const w = whoCard;
       whoCard = null;
-      w.ctl.abort();
+      const app = document.getElementById('app');
+      if (app) app.inert = false;
+      if (!keep) w.ctl.abort();
       removeEventListener('popstate', w.onPop);
       removeEventListener('keydown', w.onKey, true);
       removeEventListener('resize', w.onResize);
       log.removeEventListener('scroll', w.onScroll);
       w.el.remove();
-      if (!fromPop && history.state?.who === w.token) history.back();
-      if (w.from?.isConnected) w.from.focus({ preventScroll: true });
+      if (!fromPop && !keep && history.state?.who === w.token) history.back();
+      if (!keep && w.from?.isConnected) w.from.focus({ preventScroll: true });
     }
     function whoHTML(info, state = '') {
       const n = info.note;
@@ -3533,13 +3565,15 @@ export async function chatView(id, focusId = null) {
       const info = termInfo(el);
       const wrap = document.createElement('div');
       wrap.className = 'wh-ov';
-      wrap.innerHTML = `<div class="wh-catch"></div><section class="wh-card" role="dialog" aria-labelledby="whName"><i class="wh-tip" aria-hidden="true"></i><div class="wh-in"></div></section>`;
+      wrap.innerHTML = `<div class="wh-catch"></div><section class="wh-card" role="dialog" aria-modal="true" aria-labelledby="whName"><i class="wh-tip" aria-hidden="true"></i><div class="wh-in"></div></section>`;
       const card = wrap.querySelector('.wh-card');
       if (info.color) card.style.setProperty('--c', info.color);
       document.body.appendChild(wrap);
       const token = Math.random().toString(36).slice(2);
       history.pushState({ who: token }, '', location.href);
       const w = (whoCard = { el: wrap, from: el, token, ctl: new AbortController(), info });
+      const app = document.getElementById('app');
+      if (app) app.inert = true;
       const paint = (state) => {
         if (whoCard !== w) return;
         w.info = termInfo(el.isConnected ? el : w.from);
@@ -3558,7 +3592,15 @@ export async function chatView(id, focusId = null) {
         card.style.setProperty('--tx', clamp(r.left + r.width / 2 - x, 22, cw - 22) + 'px');
       };
       w.onPop = () => closeWho(true);
-      w.onKey = (e) => e.key === 'Escape' && (e.stopPropagation(), closeWho());
+      w.onKey = (e) => {
+        if (e.key === 'Escape') return e.stopPropagation(), closeWho();
+        if (e.key !== 'Tab') return;
+        // Tab stays on the card's buttons.
+        const f = [...card.querySelectorAll('button')];
+        const i = f.indexOf(document.activeElement);
+        e.preventDefault();
+        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+      };
       w.onResize = () => place();
       const y0 = log.scrollTop;
       w.onScroll = () => Math.abs(log.scrollTop - y0) > 40 && closeWho();
@@ -3571,16 +3613,17 @@ export async function chatView(id, focusId = null) {
         const b = e.target.closest('[data-wh]');
         if (!b) return;
         const i = w.info;
-        closeWho();
-        if (b.dataset.wh === 'act') i.act?.go();
-        else whoSheet(el);
+        closeWho(false, true);
+        if (b.dataset.wh === 'act') location.replace(i.act.hash);
+        else whoSheet(el, w.token);
       });
       // Ask the helper when nothing is known, or what's known is from well before the latest replies.
       const conn = connectionFor(ch);
       const n = info.note;
       const len = chat.messages.length;
-      const stale = !n?.last || Math.max(noteAt(n), n.asked ?? -1) < len - 10;
-      const need = !(n?.note || info.about) || stale;
+      // Decided by when the story was last checked, not by whether there's a "Last" (some things haven't come up yet).
+      const checked = Math.max(noteAt(n), n?.asked ?? -1);
+      const need = checked < 0 || checked < len - 10; // never checked, or not since the last ten messages
       const can = conn && PROVIDERS[conn.provider]?.format !== 'demo';
       paint(need && can ? 'asking' : '');
       card.querySelector('[data-wh="more"]')?.focus({ preventScroll: true });
@@ -3601,14 +3644,16 @@ export async function chatView(id, focusId = null) {
       await saveChat(chat, false);
     }
     // The fuller page (Who's who 6B, reached from the card's More).
-    function whoSheet(el) {
+    function whoSheet(el, tok = null) {
       const info = termInfo(el);
+      let undoBack = null;
       const n = info.note;
       const about = n?.note || info.about;
       const kind = info.person ? 'Person' : KIND[info.kind] || 'Thing';
       const can = connectionFor(ch) && PROVIDERS[connectionFor(ch).provider]?.format !== 'demo';
       openSheet({
         label: info.name,
+        onClose: () => undoBack?.(),
         html: `<div class="wh-sheet"${info.color ? ` style="--c:${esc(info.color)}"` : ''}><div class="wh-hd big">${info.person ? avatarBullet(info.person, 56) : `<span class="wh-ic big">${icon(KIND_ICON[info.kind] || 'card', 26)}</span>`}<span class="wh-tx"><h2 class="sheet-title">${esc(info.name)}</h2><small>${esc(kind)} · ${esc(info.src)}</small></span></div>
           ${about ? `<p class="sheet-p wh-about">${esc(about)}</p>` : `<p class="sheet-p">Nothing about ${info.person ? 'them' : 'this'} in the story notes yet.</p>`}
           ${n?.note && info.about && n.note !== info.about ? `<p class="sheet-p">${esc(info.about)}</p>` : ''}
@@ -3616,6 +3661,7 @@ export async function chatView(id, focusId = null) {
           ${info.lore ? `<h3 class="wh-h">In the lorebook</h3><p class="sheet-p wh-lore">${esc(firstLine(info.lore.text, 900))}</p>` : ''}
           <div class="wh-sacts">${can ? `<button type="button" class="wh-b p press" data-ws="ask">${icon('refresh', 15)}Check the story again</button>` : ''}${info.act ? `<button type="button" class="wh-b press" data-ws="act">${esc(info.act.label)}</button>` : ''}${info.person ? '' : `<button type="button" class="wh-b press" data-ws="hide">Not a name · stop marking it</button>`}</div></div>`,
         onMount(sh, close) {
+          undoBack = withBack(close, tok);
           sh.addEventListener('click', async (e) => {
             const b = e.target.closest('[data-ws],[data-wj]');
             if (!b) return;
@@ -3625,7 +3671,7 @@ export async function chatView(id, focusId = null) {
               return el2?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
             }
             const k = b.dataset.ws;
-            if (k === 'act') return close(), info.act.go();
+            if (k === 'act') return location.replace(info.act.hash);
             if (k === 'hide') {
               hideTerm(chat, info.key);
               termsAt = -1;
@@ -3652,14 +3698,14 @@ export async function chatView(id, focusId = null) {
     // Taps on a name open its card before anything else (place marker, peek) sees them.
     log.addEventListener('click', (e) => {
       if (textPrefs().whois === false || menuOpen || swiped) return;
-      const t = e.target.closest('.term, .who[data-who]');
+      const t = e.target.closest('.term, .who[data-who][role="button"]');
       if (!t || !t.closest('.msg') || String(getSelection?.() || '')) return;
       e.stopImmediatePropagation();
       e.preventDefault();
       openWho(t);
     }, true);
     log.addEventListener('keydown', (e) => {
-      const t = e.target.closest?.('.term, .who[data-who]');
+      const t = e.target.closest?.('.term, .who[data-who][role="button"]');
       if (t && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(), e.stopPropagation(), openWho(t);
     });
 
@@ -4543,7 +4589,13 @@ export async function chatView(id, focusId = null) {
       if (tb && !menuOpen && !swiped && !e.target.closest('a,button,img,.term,.who') && !String(getSelection?.() || '')) {
         const k = +tb.closest('.msg').dataset.i;
         const tm = chat.messages[k];
-        if (tm?.trOn && trOf(tm) && !(busy && k === chat.messages.length - 1)) return peekAt(e.target, tm, k);
+        if (tm?.trOn && trOf(tm) && !(busy && k === chat.messages.length - 1)) {
+          // One tap both marks your place (as on any reply) and peeks.
+          const pa = e.target.closest('.para');
+          if (pa && textPrefs().marker && !pa.classList.contains('here') && Date.now() - clearedAt >= 900) chat.placeMark = { id: tm.id, p: [...pa.closest('.msg').querySelectorAll('.para')].indexOf(pa), at: Date.now() };
+          peekAt(e.target, tm, k);
+          return saveChat(chat, false);
+        }
       }
       const para = e.target.closest('.msg.ai .para, .msg.scene.ai .para');
       if (!para || menuOpen || swiped || e.target.closest('a,button,img') || String(getSelection?.() || '')) return;
