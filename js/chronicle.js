@@ -14,6 +14,7 @@ import { extractJson, compileSheet } from './blueprint.js';
 import { chaptersBrief, chaptersAsk, applyChapter, undoChapter, sortChapters } from './chapters.js';
 import { factsBrief, factsAsk, applyFacts, undoFacts } from './memorybook.js';
 import { textOf, named } from './store.js';
+import { whoisAsk, applyWhois } from './whois.js';
 import { uid } from './util.js';
 
 export const KINDS = { meet: 'First meeting', secret: 'Secret', fight: 'Fight', place: 'New place', turn: 'Turning point', closer: 'Closer', loss: 'Loss', mark: 'Marked by you' };
@@ -76,7 +77,7 @@ async function read({ chat, cast, persona, conn, settings, whole = false, signal
   if (!whole) from = Math.max(from, len - CHUNK);
   const out = { stations: [], changes: [] };
   // If any part fails, put everything back as it was.
-  const before = structuredClone({ route: chat.route, bonds: chat.bonds, clock: chat.clock, ties: chat.ties, quests: chat.quests, items: chat.items, map: chat.map, chapters: chat.chapters, facts: chat.facts });
+  const before = structuredClone({ route: chat.route, bonds: chat.bonds, clock: chat.clock, ties: chat.ties, quests: chat.quests, items: chat.items, map: chat.map, chapters: chat.chapters, facts: chat.facts, whois: chat.whois });
   try {
     if (whole) (chat.route = chat.route.filter((s) => !s.auto)), (chat.chapters = (chat.chapters || []).filter((c) => !c.auto)), (chat.facts = (chat.facts || []).filter((f) => !f.auto || f.pinned || f.edited));
     for (let a = from; a < len; a += CHUNK) {
@@ -94,6 +95,7 @@ async function read({ chat, cast, persona, conn, settings, whole = false, signal
     chat.items = before.items;
     chat.chapters = before.chapters;
     chat.facts = before.facts;
+    chat.whois = before.whois;
     // The map: take back only what this read did (a trip made meanwhile stays).
     if (out.place) undoMap(chat, out.place);
     chat.chron = { ...(chat.chron || {}), failAt: chat.messages.length, failedAt: Date.now() };
@@ -103,7 +105,7 @@ async function read({ chat, cast, persona, conn, settings, whole = false, signal
   return out;
 }
 
-async function readPart({ chat, cast, persona, conn, signal, a, b }) {
+async function readPart({ chat, cast, persona, conn, settings, signal, a, b }) {
   const you = persona?.name?.trim() || 'the user';
   const bonds = Object.fromEntries(cast.map((p) => [p.name, chat.bonds[p.id] ? pick(chat.bonds[p.id]) : 'not set yet']));
   const brief = {
@@ -134,8 +136,9 @@ async function readPart({ chat, cast, persona, conn, signal, a, b }) {
     (advOn(chat) ? advAsk(you) : '') +
     mapAsk() +
     chaptersAsk(chat) +
-    factsAsk(you);
-  return helperJson(conn, 'track', { system, messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: (cast.length > 1 ? 2000 : 1400) + (advOn(chat) ? 450 : 0) + 80 + 360, temperature: 0.4, signal });
+    factsAsk(you) +
+    (settings?.text?.whois !== false ? whoisAsk(you) : '');
+  return helperJson(conn, 'track', { system, messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: (cast.length > 1 ? 2000 : 1400) + (advOn(chat) ? 450 : 0) + 80 + 360 + (settings?.text?.whois !== false ? 380 : 0), temperature: 0.4, signal });
 }
 
 const pick = (b) => ({ trust: b.trust, affection: b.affection, tension: b.tension, view: b.view || '' });
@@ -166,6 +169,8 @@ function apply(chat, res, cast, a, b, out, whole = false) {
   const facts = applyFacts(chat, res, a, b);
   if (facts.length) (out.facts ||= []).push(...facts.map((f) => ({ id: f.id, text: f.text })));
   const lastId = chat.messages[b - 1]?.id;
+  // Who's who: named things in this part, and what each person last did.
+  if (res?.names || res?.cast_now) applyWhois(chat, res, cast, lastId);
   // World map: where the scene is now (the last part read wins).
   if (!whole && res?.place?.name) {
     chat.map ||= { places: [], here: null, removed: [], suggest: [] };

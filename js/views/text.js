@@ -155,6 +155,7 @@ function helpTab(t) {
     tog('tags', 'Name tag on speech', 'A tag with the speaker’s name over each line they say. For One narrator cards it shows who the Helper says is talking (or whoever the line names).', t.tags) +
     tog('bars', 'Line beside replies', 'The coloured line along the left of each speaker’s lines in a reply. Turn it off for plain text.', t.bars) +
     tog('names', 'Names in colour', 'The first time a character is named in a paragraph, the name wears their line colour.', t.names) +
+    tog('whois', 'Who’s who', 'Names of people, places, spells and items get a faint dotted line. Tap one for a short card: who or what it is, and what last happened with it.', t.whois !== false) +
     tog('marker', 'Place marker', 'Tap a paragraph of a reply to mark your place. Long-press it to clear it.', t.marker) +
     (t.marker
       ? tog('autoMark', 'Mark where I stop', 'When you leave a chat after reading, the paragraph you were on gets the marker.', t.autoMark) +
