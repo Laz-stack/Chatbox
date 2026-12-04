@@ -12,6 +12,10 @@ export function openBook({ msgEl, title, words }) {
   if (!bubble) return;
   const body = bubble.cloneNode(true);
   body.querySelectorAll('.bk-chip, .tr-pill, .star-b, .caret, .rib, .spk-tag, .choices, .scn-save').forEach((x) => x.remove());
+  // Names you can tap and peek frames only work in the chat itself.
+  body.querySelectorAll('.tr-peek-l, .tr-live').forEach((x) => x.remove());
+  body.querySelectorAll('.tr-peek').forEach((x) => x.classList.remove('tr-peek'));
+  body.querySelectorAll('.term, .who[role="button"]').forEach((x) => (x.removeAttribute('role'), x.removeAttribute('tabindex'), x.classList.remove('term')));
   body.removeAttribute('tabindex');
   body.removeAttribute('aria-describedby');
   body.removeAttribute('style');

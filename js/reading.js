@@ -84,7 +84,7 @@ export function colourNames(html, people) {
         for (let k = 0; ratio(light, '#17233A') < 4.5 && k < 12; k++) light = shade(c, 0.1 * (k + 1));
         let dark = c;
         for (let k = 0; ratio(dark, '#FFFFFF') < 4.5 && k < 12; k++) dark = shade(c, -0.08 * (k + 1));
-        return `<span class="who" style="--nl:${light};--nd:${dark}">${w}</span>`;
+        return `<span class="who"${p.id ? ` data-who="${esc(String(p.id))}"` : ''} style="--nl:${light};--nd:${dark}">${w}</span>`;
       });
     })
     .join('');

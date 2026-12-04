@@ -26,13 +26,14 @@ import { GAMES, detectGame, openGame, openGamePicker, gameNote } from '../miniga
 import { splitWalls, splitPieces } from '../readable.js';
 import { openBook, closeBook } from '../bookview.js';
 import { openCardPage, cardPageOf } from '../cardpage.js';
+import { KIND, KIND_ICON, keyOf as termKey, termsOf, markTerms, askWhois, saveNote, hideTerm } from '../whois.js';
 import { sttSupported, listen, speakParts, stopParts } from '../voice.js';
 import { voiceSheet } from './voicesheet.js';
 import { STYLES, picConn, picPrefs, providerName, paint, picSrc, altOf, squareOf, isDemoPics, gcPictures, keepScene, scenesOf, removeScene, perchancePrompt, keepPicture, PERCHANCE_URL, isNm } from '../pictures.js';
 import { QUALITY, moodsNow, nmPrefs, saveNm, nmModels, nmPaint, nmInfo, NmError, modelInfo, familyName, isDit, promptLimit, modelLabel, isAnime, SIZES, MOODS, FRAMES, sceneTags, compose, clipTokens, splitTags, fitTags, writeLooks, lookSheet, TOKEN_LIMIT } from '../nightmare.js';
 import { scenesSheet } from './scenes.js';
 import { parseChoices, choicesHTML, colourNames, wrapParas } from '../reading.js';
-import { esc, uid, formatMessage, markProse, fmtNum, estimateTokens, inkOn, ago, plain, detectMood, copyText, download, slug, reducedMotion, motion, lineAccent, EASE_OUT, resizeImage, flyFrames, takeOver, snapBack } from '../util.js';
+import { esc, uid, clamp, formatMessage, markProse, fmtNum, estimateTokens, inkOn, ago, plain, detectMood, copyText, download, slug, reducedMotion, motion, lineAccent, EASE_OUT, resizeImage, flyFrames, takeOver, snapBack } from '../util.js';
 import { avatarTile } from '../avatar.js';
 import { windowSheet as openWindowSheet, pale } from '../scenepicker.js';
 import { speak, stopSpeaking, ttsSupported } from '../tts.js';
@@ -43,6 +44,14 @@ import { bindMarkButton } from '../markpicker.js';
 import { helperComplete, helperJson } from '../helper.js';
 import { extractJson } from '../blueprint.js';
 import { ibtn, avatarBullet, icon, arrow, openMenu, openSheet, toast, clearToasts, confirmSheet, autosize, reel, groupAvatar, toggleRow, bindSwitch, fitPics } from '../ui.js';
+
+// Translate: languages offered, with the short tag shown in the header when a chat translates itself.
+const LANGS = ['English', 'Bahasa Indonesia', 'Japanese', 'Korean', 'Chinese (Simplified)', 'Spanish', 'French', 'German', 'Portuguese', 'Thai', 'Vietnamese'];
+const LCODE = { English: 'EN', 'Bahasa Indonesia': 'ID', Japanese: 'JA', Korean: 'KO', 'Chinese (Simplified)': 'ZH', Spanish: 'ES', French: 'FR', German: 'DE', Portuguese: 'PT', Thai: 'TH', Vietnamese: 'VI' };
+const langCode = (l) => LCODE[l] || String(l || '').slice(0, 2).toUpperCase();
+// Paragraphs of a reply, for lining a translation up with its original.
+const paras = (t) => String(t || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+const squash = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 // Streams text into a bubble word by word, keeping *actions* italic as they arrive.
 class StreamRenderer {
@@ -189,7 +198,7 @@ export async function chatView(id, focusId = null) {
   const html = `<div class="chat" id="chat" style="--accent:${lineAccent(ch.line?.color)}"><h1 class="vh">${ix ? 'Group chat' : 'Chat with'}: ${esc(ch.name)}</h1>
     <header class="chat-head">
       ${ibtn('back', 'Back', { href: listBack() })}
-      <button type="button" class="chat-who press" id="whoBtn" aria-haspopup="dialog" aria-label="${esc(ch.name)}: chat details">${ix ? groupAvatar(ix, 36) : avatarBullet(ch, 36, '', `head:${ch.id}`)}<span class="who-tx"><span class="who-n">${esc(ch.name)}</span><span class="who-s"><span class="who-meta" id="meta"><span class="dot${conn0?.provider === 'demo' ? ' demo' : ''}" id="connDot"></span><span class="ell" id="connName">${esc(connText(conn0))}</span><span id="tokPill" ${S.settings.showCounter ? '' : 'hidden'}>· <span class="num" id="tokN">…</span> tok</span><span id="noteWrap" ${!ix && chat.notes.length ? '' : 'hidden'}>· ${icon('pin', 12)}<span id="noteN">${chat.notes.length}</span></span></span><span id="status" hidden></span></span></span></button>
+      <button type="button" class="chat-who press" id="whoBtn" aria-haspopup="dialog" aria-label="${esc(ch.name)}: chat details${chat.autoTr?.lang ? `, translating to ${esc(chat.autoTr.lang)}` : ''}">${ix ? groupAvatar(ix, 36) : avatarBullet(ch, 36, '', `head:${ch.id}`)}<span class="who-tx"><span class="who-n">${esc(ch.name)}</span><span class="who-s"><span class="who-meta" id="meta"><span class="dot${conn0?.provider === 'demo' ? ' demo' : ''}" id="connDot"></span><span class="ell" id="connName">${esc(connText(conn0))}</span><span id="tokPill" ${S.settings.showCounter ? '' : 'hidden'}>· <span class="num" id="tokN">…</span> tok</span><span id="noteWrap" ${!ix && chat.notes.length ? '' : 'hidden'}>· ${icon('pin', 12)}<span id="noteN">${chat.notes.length}</span></span></span><span class="tr-tag" id="trTag" ${chat.autoTr?.lang ? '' : 'hidden'} title="Translating new replies">${esc(langCode(chat.autoTr?.lang))}</span><span id="status" hidden></span></span></span></button>
       <button type="button" class="ck-chip press num" id="clockBtn" ${clockOn(chat) ? '' : 'hidden'} aria-haspopup="dialog" aria-label="Story time">${clockOn(chat) ? chipText(chat.clock) : ''}</button>
       <button type="button" class="snd-btn press" id="sndBtn" hidden aria-haspopup="dialog" aria-label="Sound"><span class="snd-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
       ${ibtn('more', 'Chat options', { id: 'moreBtn' })}
@@ -312,22 +321,38 @@ export async function chatView(id, focusId = null) {
       const t = textPrefs();
       let h = html;
       if (t.names) h = colourNames(h, castAll());
+      if (t.whois !== false) h = markTerms(h, termList()).replaceAll('<span class="who" data-who=', '<span class="who" role="button" tabindex="0" data-who=');
       if (t.marker) h = wrapParas(h);
       return h;
     };
     // The trailing numbered options of a reply, as cards (null when off or there are none).
     let streamingId = null; // a reply being rewritten: no cards until it's done
     // A translated message shows its translation (the AI is always sent the original).
-    const trOf = (m) => (m.tr && m.tr.alt === (m.alt || 0) && m.tr.src === textOf(m).length ? m.tr : null);
+    const trOf = (m) => {
+      const t = m.trs?.[m.alt || 0] || m.tr; // one translation per version, so swiping back doesn't translate again
+      return t && t.alt === (m.alt || 0) && t.src === textOf(m).length ? t : null;
+    };
     // What a message shows: its translation if on. Long replies are broken up on screen only (reading
     // 3A): in the bubbles layout here, in Story inside sceneParts, after each line's speaker is known.
-    const rawBody = (m) => (m.trOn && trOf(m) ? trOf(m).text : textOf(m));
+    // Peek (translate 2C): paragraphs of a translated reply shown in the original for now (not saved).
+    const peeks = new Map();
+    const rawBody = (m) => {
+      const t = m.trOn && trOf(m);
+      if (!t) return textOf(m);
+      const pk = peeks.get(m.id);
+      if (!pk?.size) return t.text;
+      if (pk.has(-1)) return textOf(m);
+      const op = paras(textOf(m));
+      return paras(t.text).map((p, j) => (pk.has(j) && op[j] ? op[j] : p)).join('\n\n');
+    };
+    const trRuns = new Map(); // message id → language it is being translated into
     const splitOn = () => textPrefs().split !== false;
     const bodyOf = (m) => {
       const t = rawBody(m);
       return !story && m.role === 'assistant' && !m.dir && m.id !== streamingId && splitOn() ? splitWalls(t) : t;
     };
     const trPill = (m, i) => {
+      if (trRuns.has(m.id)) return `<span class="tr-live" role="status"><i aria-hidden="true"></i>Translating to ${esc(trRuns.get(m.id))}…</span>`;
       const t = trOf(m);
       return t ? `<button type="button" class="tr-pill press" data-trtog="${i}" aria-pressed="${!!m.trOn}">${icon('talk', 13)}<span>${m.trOn ? `${esc(t.lang)} · Show original` : `Show ${esc(t.lang)}`}</span></button>` : '';
     };
@@ -484,6 +509,11 @@ export async function chatView(id, focusId = null) {
       renderChips();
       if (chat.messages.some((x) => x.role === 'assistant' && !x.first)) showTip(false);
       showMark();
+      peeks.forEach((_, id) => {
+        const k = chat.messages.findIndex((x) => x.id === id);
+        if (k >= 0) markPeeks(k);
+        else peeks.delete(id);
+      });
     }
     // Put the place marker back after the log is redrawn.
     function showMark() {
@@ -555,6 +585,7 @@ export async function chatView(id, focusId = null) {
       log.querySelectorAll(`[data-for="${CSS.escape(chat.messages[i].id)}"]`).forEach((x) => x.remove());
       el.outerHTML = msgHTML(chat.messages[i], i);
       if (chat.placeMark?.id === chat.messages[i].id) showMark();
+      if (peeks.has(chat.messages[i].id)) markPeeks(i);
     }
     // ---------- Chapters: a break in the log before each chapter's first message ----------
     function placeChapters(fresh = null) {
@@ -1220,6 +1251,14 @@ export async function chatView(id, focusId = null) {
       setBusy(true);
       setStatus('typing');
       el.setAttribute('aria-busy', 'true');
+      // Translate 2A: the reply streams in faded until its translation is ready.
+      if (chat.autoTr?.lang) {
+        el.classList.add('tr-wait');
+        const live = document.createElement('span');
+        live.className = 'tr-live';
+        live.innerHTML = `<i aria-hidden="true"></i>Translating to ${esc(chat.autoTr.lang)}…`;
+        bubble.before(live);
+      }
       ctl = new AbortController();
       let text = prev;
       let first = true;
@@ -1356,6 +1395,7 @@ export async function chatView(id, focusId = null) {
       if (held && !destroyed) holdPill(doneEl, countWords(text.slice(prev.length)), true);
       else toBottom(true);
       if (!error && text.trim() && !ix && ch.narrator && castOf(ch).length > 1) labelSpeakers(idx).catch(() => {});
+      if (!error && text.trim()) autoTr(target);
 
       // Long chats: condense older messages in the background.
       if (!error && S.settings.autoSummary && shouldSummarize(chat, conn)) {
@@ -3076,6 +3116,8 @@ export async function chatView(id, focusId = null) {
     }
     root.querySelector('#clockBtn').addEventListener('click', openClock);
     updateClock();
+    // A chat that translates itself: the newest reply, if it came in while translation was off or away.
+    if (chat.autoTr?.lang) setTimeout(() => autoTr([...chat.messages].reverse().find((m) => m.role === 'assistant' && !m.dir)), 600);
 
     // Sync brought newer messages into this chat (updated in place): redraw when it's safe.
     const onSynced = (e) => {
@@ -3188,6 +3230,7 @@ export async function chatView(id, focusId = null) {
       m.alt = next;
       m.mood = detectMood(textOf(m));
       rerenderMsg(i);
+      autoTr(m);
       const nb = log.querySelector(`.msg[data-i="${i}"] .bubble`);
       if (nb) motion(nb, [{ transform: `translateX(${dir * 28}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: EASE_OUT });
       save();
@@ -3231,7 +3274,6 @@ export async function chatView(id, focusId = null) {
       );
     }
     // Translate: a reply or your own line into another language, with the original one tap away.
-    const LANGS = ['English', 'Bahasa Indonesia', 'Japanese', 'Korean', 'Chinese (Simplified)', 'Spanish', 'French', 'German', 'Portuguese', 'Thai', 'Vietnamese'];
     function translateMenu(el, m, i) {
       const t = trOf(m);
       const last = S.settings.translateTo;
@@ -3240,17 +3282,18 @@ export async function chatView(id, focusId = null) {
         ...(t ? [{ icon: 'eye', label: m.trOn ? 'Show the original' : `Show the ${t.lang} translation`, on: () => ((m.trOn = !m.trOn), saveChat(chat, false), rerenderMsg(i)) }, '-'] : []),
         { group: 'Translate to' },
         ...langs.map((lang) => ({ label: lang + (t?.lang === lang ? ' (again)' : ''), on: () => translate(m, i, lang) })),
+        '-',
+        { icon: 'talk', label: chat.autoTr?.lang ? `Every reply: ${chat.autoTr.lang}…` : 'Translate every new reply…', on: translateChatSheet },
       ]);
     }
-    const trRuns = new Set();
-    async function translate(m, i, lang) {
+    async function translate(m, i, lang, { auto = false } = {}) {
       if (trRuns.has(m.id)) return;
-      trRuns.add(m.id);
-      S.settings.translateTo = lang;
-      saveSettings();
+      trRuns.set(m.id, lang);
+      if (!auto) S.settings.translateTo = lang, saveSettings();
       const src = textOf(m);
       const conn = connectionFor(ch);
-      const ty = toast(`Translating to ${lang}…`, { ms: 30000 });
+      if (auto) rerenderMsg(chat.messages.indexOf(m));
+      else toast(`Translating to ${lang}…`, { ms: 30000 });
       try {
         let out;
         if (!conn || PROVIDERS[conn.provider]?.format === 'demo') out = `(${lang}) ${src}`;
@@ -3266,18 +3309,406 @@ export async function chatView(id, focusId = null) {
         if (!out) throw new Error('empty');
         const k = chat.messages.indexOf(m);
         if (k < 0 || destroyed) return;
+        // A reply that changed meanwhile (edited, continued, another version) keeps waiting for its own turn.
+        if (textOf(m) !== src) return;
         m.tr = { alt: m.alt || 0, src: src.length, lang, text: out };
+        (m.trs ||= {})[m.alt || 0] = m.tr;
         m.trOn = true;
-        await saveChat(chat, false);
-        rerenderMsg(k);
-        clearToasts();
-      } catch (e) {
-        clearToasts();
-        toast('Couldn’t translate that. Try again.', { kind: 'err' });
-      } finally {
+        peeks.delete(m.id);
         trRuns.delete(m.id);
+        await saveChat(chat, false);
+        if (!(busy && k === chat.messages.length - 1)) rerenderMsg(k);
+        if (!auto) clearToasts();
+      } catch (e) {
+        if (!auto) clearToasts();
+        if (!destroyed) toast(auto ? 'Couldn’t translate that reply. Hold it › Translate to try again.' : 'Couldn’t translate that. Try again.', { kind: 'err' });
+      } finally {
+        if (trRuns.get(m.id) === lang) {
+          trRuns.delete(m.id);
+          const k = chat.messages.indexOf(m);
+          if (auto && k >= 0 && !destroyed && !(busy && k === chat.messages.length - 1)) rerenderMsg(k);
+          // The reply changed while it was being translated (regenerated, swiped, continued, edited): translate what it says now.
+          if (auto && k >= 0 && chat.autoTr?.lang && textOf(m) !== src && !(busy && k === chat.messages.length - 1)) autoTr(m);
+        }
       }
     }
+    // Translate 2A: a chat that translates its new replies by itself.
+    function autoTr(m) {
+      const lang = chat.autoTr?.lang;
+      if (!lang || !m || m.role !== 'assistant' || m.dir || destroyed || !textOf(m).trim()) return;
+      const t = trOf(m);
+      if (t?.lang === lang || trRuns.has(m.id)) return;
+      translate(m, chat.messages.indexOf(m), lang, { auto: true });
+    }
+    // The last few replies, one after another, in the background.
+    async function autoTrEarlier(n = 20) {
+      const lang = chat.autoTr?.lang;
+      const list = chat.messages.filter((m) => m.role === 'assistant' && !m.dir && trOf(m)?.lang !== lang).slice(-n).reverse();
+      for (const m of list) {
+        if (destroyed || chat.autoTr?.lang !== lang) return;
+        if (!trRuns.has(m.id)) await translate(m, chat.messages.indexOf(m), lang, { auto: true });
+      }
+    }
+    function translateChatSheet() {
+      let lang = chat.autoTr?.lang || S.settings.translateTo || 'Bahasa Indonesia';
+      let on = !!chat.autoTr?.lang || true;
+      let earlier = false;
+      const was = chat.autoTr?.lang || '';
+      let undoBack = null;
+      openSheet({
+        label: 'Translate this chat',
+        onClose: () => undoBack?.(),
+        html: `<h2 class="sheet-title">Translate this chat</h2><p class="sheet-p">New replies arrive in your language. The story is still written and sent in the original, and a tap on any paragraph shows it.</p>
+          <div class="at-row"><span><b>Translate new replies</b><small>Uses your Helper connection</small></span><button type="button" class="switch press" role="switch" id="atOn" aria-checked="${on}" aria-label="Translate new replies"><span class="knob"></span></button></div>
+          <p class="at-lab" id="atLab">Into</p>
+          <div class="at-langs" role="radiogroup" aria-labelledby="atLab">${LANGS.map((l) => `<button type="button" class="at-lang press" role="radio" aria-checked="${l === lang}" data-l="${esc(l)}">${esc(l)}</button>`).join('')}</div>
+          <div class="at-row"><span><b>Also translate earlier replies</b><small>The last 20, one by one in the background</small></span><button type="button" class="switch press" role="switch" id="atEarly" aria-checked="false" aria-label="Also translate earlier replies"><span class="knob"></span></button></div>
+          <div class="sheet-actions"><button type="button" class="btn-primary danger press" id="atGo"><span>${was ? 'Save' : 'Turn on'}</span></button></div>`,
+        onMount(sh, close) {
+          undoBack = withBack(close);
+          const go = sh.querySelector('#atGo span');
+          const paint = () => {
+            sh.querySelector('#atOn').setAttribute('aria-checked', on);
+            sh.querySelectorAll('.at-lang').forEach((b) => (b.setAttribute('aria-checked', b.dataset.l === lang), (b.tabIndex = b.dataset.l === lang ? 0 : -1)));
+            sh.querySelector('.at-langs').classList.toggle('off', !on);
+            go.textContent = !on ? (was ? 'Turn off' : 'Done') : was ? (was === lang ? 'Done' : 'Save') : 'Turn on';
+          };
+          sh.querySelector('#atOn').addEventListener('click', () => ((on = !on), paint()));
+          sh.querySelector('#atEarly').addEventListener('click', (e) => ((earlier = !earlier), e.currentTarget.setAttribute('aria-checked', earlier)));
+          sh.querySelector('.at-langs').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-l]');
+            if (b) (lang = b.dataset.l), (on = true), paint();
+          });
+          sh.querySelector('.at-langs').addEventListener('keydown', (e) => {
+            if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+            e.preventDefault();
+            const k = (LANGS.indexOf(lang) + (/Left|Up/.test(e.key) ? -1 : 1) + LANGS.length) % LANGS.length;
+            lang = LANGS[k];
+            on = true;
+            paint();
+            sh.querySelector(`.at-lang[data-l="${CSS.escape(lang)}"]`).focus();
+          });
+          sh.querySelector('#atGo').addEventListener('click', async () => {
+            close();
+            if (!on) {
+              if (!was) return;
+              chat.autoTr = null;
+              chat.messages.forEach((m) => m.tr && (m.trOn = false));
+              peeks.clear();
+              await saveChat(chat, false);
+              paintTrTag();
+              renderAll();
+              return toast('Translation off. Replies show the original.');
+            }
+            chat.autoTr = { lang };
+            S.settings.translateTo = lang;
+            saveSettings();
+            await saveChat(chat, false);
+            paintTrTag();
+            // Replies already translated into this language show it again.
+            let shown = false;
+            chat.messages.forEach((m) => trOf(m)?.lang === lang && !m.trOn && ((m.trOn = true), (shown = true)));
+            if (shown) renderAll();
+            const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && !m.dir);
+            if (earlier) autoTrEarlier();
+            else autoTr(last);
+            if (was !== lang) toast(`New replies will be in ${lang}`);
+          });
+          paint();
+        },
+      });
+    }
+    function paintTrTag() {
+      const t = root.querySelector('#trTag');
+      if (!t) return;
+      t.hidden = !chat.autoTr?.lang;
+      t.textContent = langCode(chat.autoTr?.lang);
+      root.querySelector('#whoBtn')?.setAttribute('aria-label', `${ch.name}: chat details${chat.autoTr?.lang ? `, translating to ${chat.autoTr.lang}` : ''}`);
+    }
+    // The phone's Back button closes a sheet or card opened here before it leaves the chat: the
+    // overlay gets its own history step (or takes over one it was handed).
+    function withBack(close, tok = null) {
+      if (!tok || history.state?.who !== tok) (tok = Math.random().toString(36).slice(2)), history.pushState({ who: tok }, '', location.href);
+      let done = false;
+      const onPop = () => ((done = true), removeEventListener('popstate', onPop), close());
+      addEventListener('popstate', onPop);
+      return () => {
+        removeEventListener('popstate', onPop);
+        if (!done && history.state?.who === tok) history.back();
+      };
+    }
+    // Peek: tap a paragraph of a translated reply to see it in the original; tap again to go back.
+    // Blocks on screen are matched to paragraphs in order, so repeated or very short lines find their own.
+    const peekBlocks = (msgEl) => [...msgEl.querySelectorAll('.bubble .scn-narr, .bubble .scn-b, .bubble .para, .bubble > p')].filter((b) => !b.parentElement.closest('.scn-narr, .scn-b, .para'));
+    const blockText = (b) => {
+      const c = (b.querySelector('.scn-t') || b).cloneNode(true);
+      c.querySelectorAll('.tr-peek-l').forEach((x) => x.remove());
+      return c.textContent;
+    };
+    function mapBlocks(msgEl, shown) {
+      const sq = shown.map(squash);
+      const out = [];
+      let j = 0;
+      for (const b of peekBlocks(msgEl)) {
+        const bn = squash(blockText(b)).slice(0, 40);
+        if (!bn) continue;
+        let f = -1;
+        for (let x = j; x < sq.length && f < 0; x++) if (sq[x] && sq[x].includes(bn)) f = x;
+        if (f < 0) continue;
+        out.push([b, (j = f)]);
+      }
+      return out;
+    }
+    function peekAt(target, m, k) {
+      const t = trOf(m);
+      const msgEl = log.querySelector(`.msg[data-i="${k}"]`);
+      if (!t || !msgEl) return;
+      const pk = peeks.get(m.id) || new Set();
+      const held = target.closest('.tr-peek');
+      if (held) pk.delete(+held.dataset.pk);
+      else if (paras(textOf(m)).length !== paras(t.text).length) pk.add(-1); // paragraphs don't line up: the whole original, for now
+      else {
+        const hit = mapBlocks(msgEl, paras(rawBody(m))).find(([b]) => b.contains(target));
+        if (!hit) return;
+        pk.add(hit[1]);
+      }
+      if (pk.size) peeks.set(m.id, pk);
+      else peeks.delete(m.id);
+      rerenderMsg(k);
+    }
+    // After a redraw: frame the paragraphs shown in the original, with a way back.
+    function markPeeks(k) {
+      const m = chat.messages[k];
+      const pk = peeks.get(m?.id);
+      const msgEl = log.querySelector(`.msg[data-i="${k}"]`);
+      if (!pk?.size || !msgEl || !trOf(m)) return;
+      const hits = pk.has(-1) ? peekBlocks(msgEl).map((b) => [b, -1]) : mapBlocks(msgEl, paras(rawBody(m))).filter(([, j]) => pk.has(j));
+      hits.forEach(([b, j]) => ((b.dataset.pk = j), b.classList.add('tr-peek')));
+      const lastOf = new Map(hits.map(([b, j]) => [j, b]));
+      lastOf.forEach((b) => b.insertAdjacentHTML('beforeend', `<span class="tr-peek-l">${icon('talk', 13)}Original · tap to go back to ${esc(trOf(m).lang)}</span>`));
+    }
+    // ---------- Who's who (6A): tap a name for a short card ----------
+    // What can be tapped: the cast (when names aren't already in colour), and named places, spells,
+    // items… from the story notes, lorebook, Adventure items and the World map. Rebuilt on each redraw.
+    let termsAt = -1;
+    let termCache = [];
+    const chatLore = () => {
+      const ids = ix ? ix.people.map((p) => p.id) : [ch.id];
+      return S.lore.filter((e) => e.on && e.text?.trim() && !(S.settings.booksOff || []).includes(e.book || '') && (e.scope !== 'lines' || e.lines.some((id) => ids.includes(id))));
+    };
+    function termList() {
+      const stamp = (chat.whois ? Object.keys(chat.whois.t).length + (chat.whois.hide?.length || 0) * 1000 : 0) + (chat.items?.length || 0) * 7 + (chat.map?.places?.length || 0) * 13 + S.lore.length * 17 + (textPrefs().names ? 1 : 2);
+      if (stamp !== termsAt) (termsAt = stamp), (termCache = termsOf(chat, { cast: castAll(), lore: chatLore(), castToo: !textPrefs().names }));
+      return termCache;
+    }
+    const firstLine = (t, n = 220) => {
+      const x = plain(String(t || '')).replace(/\s+/g, ' ').trim();
+      if (x.length <= n) return x;
+      const cut = x.slice(0, n);
+      const dot = cut.search(/[.!?](?=[^.!?]*$)/);
+      return dot > 60 ? cut.slice(0, dot + 1) : cut.replace(/\s+\S*$/, '') + '…';
+    };
+    // Everything known about a tapped name.
+    function termInfo(el) {
+      const key = el.dataset.who ? 'c:' + el.dataset.who : el.dataset.term;
+      const note = chat.whois?.t?.[key] || null;
+      const base = { key, note, name: note?.name || el.textContent.trim(), kind: note?.kind || el.dataset.kind || 'thing', about: '', src: '', act: null };
+      if (key.startsWith('c:')) {
+        const id = key.slice(2);
+        const p = castAll().find((x) => x.id === id) || (ix ? ix.people.find((x) => x.id === id) : null);
+        const own = ch.cast?.find((x) => x.id === id);
+        const c = ix ? ix.people.find((x) => x.id === id) : !ch.narrator || id === ch.id ? ch : null;
+        return { ...base, name: p?.name || base.name, kind: 'person', person: p, about: own?.about || c?.tagline || firstLine(c?.description || c?.persona), src: ix || ch.narrator ? 'In the cast' : 'From the card', color: getComputedStyle(el).getPropertyValue('--nl').trim() || null, act: { label: 'Bonds', hash: `#/bonds/${encodeURIComponent(chat.id)}` } };
+      }
+      const lore = chatLore().find((e) => [e.title, ...(e.keys || [])].some((k) => termKey(k) === key));
+      const item = (chat.items || []).find((x) => termKey(x.name) === key);
+      const place = (chat.map?.places || []).find((x) => termKey(x.name) === key);
+      if (item) return { ...base, kind: 'item', about: item.note || '', src: `Item you carry${item.qty > 1 ? ` · ×${item.qty}` : ''}`, act: { label: 'Quests', hash: `#/adventure/${encodeURIComponent(chat.id)}` } };
+      if (place) return { ...base, kind: 'place', about: place.note || '', src: 'On the World map', act: { label: 'Map', hash: `#/map/${encodeURIComponent(chat.id)}` } };
+      if (lore) return { ...base, name: base.note?.name || (lore.keys || []).find((k) => termKey(k) === key) || lore.title || base.name, about: firstLine(lore.text, 240), lore, src: 'From the lorebook', act: { label: 'Lorebook', hash: `#/lore/${lore.id}` } };
+      return { ...base, src: 'From the story' };
+    }
+    // The newest message index a note talks about (-1 when it says nothing about the story yet).
+    const noteAt = (n) => (n?.msgId ? chat.messages.findIndex((m) => m.id === n.msgId) : -1);
+    const cardText = () => (ix ? ix.people.map((p) => `${p.name}: ${p.persona || p.description || ''}`).join('\n\n') : [ch.description, ch.persona, ch.scenario].filter(Boolean).join('\n\n'));
+    let whoCard = null;
+    // keep: leave the card's history step in place (the next screen or sheet takes it over).
+    function closeWho(fromPop = false, keep = false) {
+      if (!whoCard) return;
+      const w = whoCard;
+      whoCard = null;
+      const app = document.getElementById('app');
+      if (app) app.inert = false;
+      if (!keep) w.ctl.abort();
+      removeEventListener('popstate', w.onPop);
+      removeEventListener('keydown', w.onKey, true);
+      removeEventListener('resize', w.onResize);
+      log.removeEventListener('scroll', w.onScroll);
+      w.el.remove();
+      if (!fromPop && !keep && history.state?.who === w.token) history.back();
+      if (!keep && w.from?.isConnected) w.from.focus({ preventScroll: true });
+    }
+    function whoHTML(info, state = '') {
+      const n = info.note;
+      const about = n?.note || info.about;
+      const last = n?.last;
+      const kind = info.person ? 'Person' : KIND[info.kind] || 'Thing';
+      const av = info.person ? avatarBullet(info.person, 44) : `<span class="wh-ic">${icon(KIND_ICON[info.kind] || 'card', 22)}</span>`;
+      return `<div class="wh-hd">${av}<span class="wh-tx"><b id="whName">${esc(info.name)}</b><small>${esc(kind)} · ${esc(info.src)}</small></span></div>` +
+        (about ? `<p class="wh-note">${esc(about)}</p>` : state ? '' : `<p class="wh-note wh-none">Nothing about ${info.person ? 'them' : 'this'} in the story notes yet.</p>`) +
+        (last ? `<p class="wh-last"><b>Last:</b> ${esc(last)}</p>` : '') +
+        (state === 'asking' ? `<p class="wh-wait" role="status"><i aria-hidden="true"></i>Checking the story…</p>` : state === 'failed' ? `<p class="wh-wait" role="status">Couldn’t check the story just now.</p>` : '') +
+        `<div class="wh-acts"><button type="button" class="wh-b p press" data-wh="more">More${info.person ? ' about them' : ''}</button>${info.act ? `<button type="button" class="wh-b press" data-wh="act">${esc(info.act.label)}</button>` : ''}</div>`;
+    }
+    function openWho(el) {
+      closeWho();
+      const info = termInfo(el);
+      const wrap = document.createElement('div');
+      wrap.className = 'wh-ov';
+      wrap.innerHTML = `<div class="wh-catch"></div><section class="wh-card" role="dialog" aria-modal="true" aria-labelledby="whName"><i class="wh-tip" aria-hidden="true"></i><div class="wh-in"></div></section>`;
+      const card = wrap.querySelector('.wh-card');
+      if (info.color) card.style.setProperty('--c', info.color);
+      document.body.appendChild(wrap);
+      const token = Math.random().toString(36).slice(2);
+      history.pushState({ who: token }, '', location.href);
+      const w = (whoCard = { el: wrap, from: el, token, ctl: new AbortController(), info });
+      const app = document.getElementById('app');
+      if (app) app.inert = true;
+      const paint = (state) => {
+        if (whoCard !== w) return;
+        w.info = termInfo(el.isConnected ? el : w.from);
+        wrap.querySelector('.wh-in').innerHTML = whoHTML(w.info, state);
+        place();
+      };
+      const place = () => {
+        const r = (el.isConnected ? el : w.from).getBoundingClientRect();
+        const cw = Math.min(380, innerWidth - 24);
+        const ch2 = card.offsetHeight;
+        const x = clamp(r.left + r.width / 2 - cw / 2, 12, innerWidth - cw - 12);
+        const below = r.bottom + 12 + ch2 < innerHeight - 12;
+        const y = below ? r.bottom + 12 : Math.max(12, r.top - 12 - ch2);
+        Object.assign(card.style, { left: x + 'px', top: y + 'px', width: cw + 'px' });
+        card.classList.toggle('up', !below);
+        card.style.setProperty('--tx', clamp(r.left + r.width / 2 - x, 22, cw - 22) + 'px');
+      };
+      w.onPop = () => closeWho(true);
+      w.onKey = (e) => {
+        if (e.key === 'Escape') return e.stopPropagation(), closeWho();
+        if (e.key !== 'Tab') return;
+        // Tab stays on the card's buttons.
+        const f = [...card.querySelectorAll('button')];
+        const i = f.indexOf(document.activeElement);
+        e.preventDefault();
+        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+      };
+      w.onResize = () => place();
+      const y0 = log.scrollTop;
+      w.onScroll = () => Math.abs(log.scrollTop - y0) > 40 && closeWho();
+      addEventListener('popstate', w.onPop);
+      addEventListener('keydown', w.onKey, true);
+      addEventListener('resize', w.onResize);
+      log.addEventListener('scroll', w.onScroll, { passive: true });
+      wrap.querySelector('.wh-catch').addEventListener('click', () => closeWho());
+      card.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-wh]');
+        if (!b) return;
+        const i = w.info;
+        closeWho(false, true);
+        if (b.dataset.wh === 'act') location.replace(i.act.hash);
+        else whoSheet(el, w.token);
+      });
+      // Ask the helper when nothing is known, or what's known is from well before the latest replies.
+      const conn = connectionFor(ch);
+      const n = info.note;
+      const len = chat.messages.length;
+      // Decided by when the story was last checked, not by whether there's a "Last" (some things haven't come up yet).
+      const checked = Math.max(noteAt(n), n?.asked ?? -1);
+      const need = checked < 0 || checked < len - 10; // never checked, or not since the last ten messages
+      const can = conn && PROVIDERS[conn.provider]?.format !== 'demo';
+      paint(need && can ? 'asking' : '');
+      card.querySelector('[data-wh="more"]')?.focus({ preventScroll: true });
+      if (need && can) {
+        askNote(info, w.ctl.signal)
+          .then(() => paint(''))
+          .catch((e) => e?.name !== 'AbortError' && paint('failed'));
+      }
+    }
+    async function askNote(info, signal) {
+      const d = await askWhois({ conn: connectionFor(ch), chat, name: info.name, kind: info.kind, known: info.note?.note || info.about, card: cardText(), lore: info.lore?.text || '', cast: ix ? ix.people : castOf(ch), you: me().name?.trim() || 'the user', persona: me(), signal });
+      if (destroyed) return;
+      // The cast and things from the card keep their own description; the helper adds what it knows.
+      if (info.about) delete d.note;
+      const lastId = [...chat.messages].reverse().find((m) => !m.dir)?.id;
+      saveNote(chat, info.key, info.name, d, lastId);
+      termsAt = -1;
+      await saveChat(chat, false);
+    }
+    // The fuller page (Who's who 6B, reached from the card's More).
+    function whoSheet(el, tok = null) {
+      const info = termInfo(el);
+      let undoBack = null;
+      const n = info.note;
+      const about = n?.note || info.about;
+      const kind = info.person ? 'Person' : KIND[info.kind] || 'Thing';
+      const can = connectionFor(ch) && PROVIDERS[connectionFor(ch).provider]?.format !== 'demo';
+      openSheet({
+        label: info.name,
+        onClose: () => undoBack?.(),
+        html: `<div class="wh-sheet"${info.color ? ` style="--c:${esc(info.color)}"` : ''}><div class="wh-hd big">${info.person ? avatarBullet(info.person, 56) : `<span class="wh-ic big">${icon(KIND_ICON[info.kind] || 'card', 26)}</span>`}<span class="wh-tx"><h2 class="sheet-title">${esc(info.name)}</h2><small>${esc(kind)} · ${esc(info.src)}</small></span></div>
+          ${about ? `<p class="sheet-p wh-about">${esc(about)}</p>` : `<p class="sheet-p">Nothing about ${info.person ? 'them' : 'this'} in the story notes yet.</p>`}
+          ${n?.note && info.about && n.note !== info.about ? `<p class="sheet-p">${esc(info.about)}</p>` : ''}
+          ${n?.last ? `<h3 class="wh-h">Last in your story</h3><p class="sheet-p">${esc(n.last)}${noteAt(n) >= 0 ? ` <button type="button" class="wh-jump press" data-wj="${esc(n.msgId)}">Go there</button>` : ''}</p>` : ''}
+          ${info.lore ? `<h3 class="wh-h">In the lorebook</h3><p class="sheet-p wh-lore">${esc(firstLine(info.lore.text, 900))}</p>` : ''}
+          <div class="wh-sacts">${can ? `<button type="button" class="wh-b p press" data-ws="ask">${icon('refresh', 15)}Check the story again</button>` : ''}${info.act ? `<button type="button" class="wh-b press" data-ws="act">${esc(info.act.label)}</button>` : ''}${info.person ? '' : `<button type="button" class="wh-b press" data-ws="hide">Not a name · stop marking it</button>`}</div></div>`,
+        onMount(sh, close) {
+          undoBack = withBack(close, tok);
+          sh.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-ws],[data-wj]');
+            if (!b) return;
+            if (b.dataset.wj) {
+              close();
+              const el2 = log.querySelector(`.msg[data-id="${CSS.escape(b.dataset.wj)}"]`);
+              return el2?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+            }
+            const k = b.dataset.ws;
+            if (k === 'act') return location.replace(info.act.hash);
+            if (k === 'hide') {
+              hideTerm(chat, info.key);
+              termsAt = -1;
+              await saveChat(chat, false);
+              close();
+              renderAll();
+              return toast(`“${info.name}” won’t be marked in this chat`);
+            }
+            b.disabled = true;
+            b.classList.add('busy');
+            try {
+              await askNote({ ...info, note: chat.whois?.t?.[info.key] }, undefined);
+              close();
+              setTimeout(() => el.isConnected && whoSheet(el), 320);
+            } catch {
+              b.disabled = false;
+              b.classList.remove('busy');
+              toast('Couldn’t check the story just now', { kind: 'err' });
+            }
+          });
+        },
+      });
+    }
+    // Taps on a name open its card before anything else (place marker, peek) sees them.
+    log.addEventListener('click', (e) => {
+      if (textPrefs().whois === false || menuOpen || swiped) return;
+      const t = e.target.closest('.term, .who[data-who][role="button"]');
+      if (!t || !t.closest('.msg') || String(getSelection?.() || '')) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      openWho(t);
+    }, true);
+    log.addEventListener('keydown', (e) => {
+      const t = e.target.closest?.('.term, .who[data-who][role="button"]');
+      if (t && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(), e.stopPropagation(), openWho(t);
+    });
+
     // The second step of "Star…" and "Mark, chapter or bookmark…": a short menu on the same reply.
     function subMenu(el, items) {
       el.classList.add('lifted');
@@ -3539,6 +3970,7 @@ export async function chatView(id, focusId = null) {
         { toggle: drawerOn(), icon: 'bell', label: 'Activity drawer', sub: drawerOn() ? 'Changes and twists in a side drawer' : 'Shown as lines in the story', on: () => { S.settings.activity = drawerOn() ? 'off' : 'drawer'; saveSettings(); renderAll(); setActivity(); } },
         { toggle: gamesOn(), icon: 'dice', label: 'Mini-game offers', sub: gamesOn() ? 'A Play chip when the scene fits a game' : 'Only from Story › Mini-games', on: () => { S.settings.games = gamesOn() ? 'off' : 'on'; saveSettings(); renderChips(); } },
         { icon: 'asterisk', label: 'Reply style', on: () => replyStyleSheet(() => updateTokens()) },
+        { icon: 'talk', label: chat.autoTr?.lang ? `Translate: ${chat.autoTr.lang}` : 'Translate this chat', sub: 'New replies in your language', on: translateChatSheet },
         { icon: 'download', label: 'Export as story', on: exportStory },
         ...(ix ? [] : [{ icon: 'box', label: 'Export card (PNG)', on: async () => download(await exportCardPng(ch), slug(ch.name) + '.card.png') }]),
         ...(ix ? ['#'] : []),
@@ -4151,6 +4583,19 @@ export async function chatView(id, focusId = null) {
           list.insertAdjacentHTML('afterend', `<button type="button" class="c-send press" data-k="${card.dataset.choice}">Send choice ${+card.dataset.choice + 1}${arrow(18, "currentColor")}</button>`);
         }
         return;
+      }
+      // Translate 2C: a tap on a translated reply shows that paragraph in the original (instead of marking it).
+      const tb = e.target.closest('.msg.ai .bubble, .msg.scene.ai .bubble');
+      if (tb && !menuOpen && !swiped && !e.target.closest('a,button,img,.term,.who') && !String(getSelection?.() || '')) {
+        const k = +tb.closest('.msg').dataset.i;
+        const tm = chat.messages[k];
+        if (tm?.trOn && trOf(tm) && !(busy && k === chat.messages.length - 1)) {
+          // One tap both marks your place (as on any reply) and peeks.
+          const pa = e.target.closest('.para');
+          if (pa && textPrefs().marker && !pa.classList.contains('here') && Date.now() - clearedAt >= 900) chat.placeMark = { id: tm.id, p: [...pa.closest('.msg').querySelectorAll('.para')].indexOf(pa), at: Date.now() };
+          peekAt(e.target, tm, k);
+          return saveChat(chat, false);
+        }
       }
       const para = e.target.closest('.msg.ai .para, .msg.scene.ai .para');
       if (!para || menuOpen || swiped || e.target.closest('a,button,img') || String(getSelection?.() || '')) return;
