@@ -1,6 +1,6 @@
-// Route map, Bonds and Diary screens for one chat (see js/chronicle.js for how they are filled).
+// Chapters (route map) and Bonds screens for one chat (see js/chronicle.js for how they are filled).
 import { S, castOf, getChat, saveChat, saveSettings, character, interchange, isInterchangeId, connectionFor, personaFor, branchChat } from '../store.js';
-import { KINDS, BOND_KEYS, chronicle, writeDiary, changeText, unread, trackingOn, sortRoute, readLine } from '../chronicle.js';
+import { KINDS, BOND_KEYS, chronicle, changeText, unread, trackingOn, sortRoute, readLine } from '../chronicle.js';
 import { esc, inkOn, agoLong as ago } from '../util.js';
 import { topbar, icon, avatarBullet, primary, toggleRow, bindSwitch, toast, confirmSheet, openSheet } from '../ui.js';
 import { tiesPanel } from './ties.js';
@@ -328,119 +328,6 @@ export async function bondsView(id, tab = 'you') {
           await saveChat(chat, false);
           redraw();
         }
-      });
-    },
-  };
-}
-
-// ================= Diary =================
-export async function diaryView(id, entryId = null) {
-  const c = await load(id);
-  if (!c) return null;
-  const { chat, ix, cast } = c;
-  chat.diary ||= [];
-  if (entryId) return entryView(c, entryId);
-  let who = cast.find((p) => p.id === S.settings.diaryWho?.[chat.id]) || cast[0];
-  let busy = false;
-
-  const entries = () => chat.diary.filter((e) => e.who === who.id).slice().reverse();
-  const since = () => {
-    const last = entries()[0];
-    return last ? chat.messages.length - msgNo(chat, last.msgId) : chat.messages.length;
-  };
-  const canWrite = () => !busy && since() >= 4;
-  const plate = (e, k) => {
-    const p = cast.find((x) => x.id === e.who) || who;
-    const n = msgNo(chat, e.msgId);
-    return `<a class="dy${k ? ' older' : ''} press" href="#/diary/${encodeURIComponent(chat.id)}/${encodeURIComponent(e.id)}" style="animation-delay:${Math.min(k, 5) * 50}ms">
-      <span class="dy-hd">${tag(p, 20)}<small>${n ? `After message ${n}` : esc(ago(e.at))}</small></span>
-      <b>${esc(e.title)}</b><span class="dy-t">${esc(e.text)}</span></a>`;
-  };
-  const listHTML = () => {
-    const list = entries();
-    return list.length ? list.map(plate).join('') : `<div class="dy empty"><b>Nothing written yet</b><span class="dy-t">${esc(who.name)} writes about what happened from their side: what they noticed, felt and kept to themselves.</span></div>`;
-  };
-  const whoRow = () =>
-    cast.length > 1 ? `<div class="dy-who" role="group" aria-label="Whose diary">${cast.map((p) => `<button type="button" class="press" aria-pressed="${p.id === who.id}" data-who="${esc(p.id)}">${avatarBullet(p, 26)}${esc(p.name)}</button>`).join('')}</div>` : '';
-  const hint = () => (since() >= 4 ? '' : entries().length ? 'A new entry unlocks after a few more messages.' : 'The first entry unlocks after a few messages.');
-
-  const html = `<div class="screen no-tab cr-screen">
-    ${topbar({ back: `#/chat/${encodeURIComponent(chat.id)}` })}
-    <h1 class="t2 cr-t2"><span>Diary</span><span class="sub" id="dySub">${esc(who.name)}’s private entries</span></h1>
-    ${whoRow()}
-    <div id="dyList" class="dy-list">${listHTML()}</div>
-    <p class="fhint" id="dyHint">${hint()}</p>
-    <div class="sticky-cta">${primary('Write a new entry', { id: 'dyGo', attrs: canWrite() ? '' : 'disabled' })}</div>
-  </div>`;
-
-  return {
-    html,
-    depth: 2,
-    mount(root) {
-      const $ = (s) => root.querySelector(s);
-      const redraw = () => {
-        $('#dyList').innerHTML = listHTML();
-        $('#dySub').textContent = `${who.name}’s private entries`;
-        $('#dyHint').textContent = hint();
-        $('#dyGo').disabled = !canWrite();
-      };
-      root.querySelector('.dy-who')?.addEventListener('click', async (e) => {
-        const b = e.target.closest('[data-who]');
-        if (!b) return;
-        who = cast.find((p) => p.id === b.dataset.who) || who;
-        root.querySelectorAll('.dy-who [data-who]').forEach((x) => x.setAttribute('aria-pressed', x === b));
-        S.settings.diaryWho = { ...(S.settings.diaryWho || {}), [chat.id]: who.id };
-        saveSettings();
-        redraw();
-      });
-      $('#dyGo').addEventListener('click', async () => {
-        if (!canWrite()) return;
-        busy = true;
-        const go = $('#dyGo');
-        go.classList.add('busy');
-        go.disabled = true;
-        go.querySelector('span').textContent = `${who.name} is writing…`;
-        try {
-          await writeDiary({ chat, who, cast, persona: c.persona, conn: c.conn, settings: S.settings });
-          await saveChat(chat, false);
-        } catch (e) {
-          const t = failText(e);
-          if (t) toast(t, { kind: 'err' });
-        }
-        busy = false;
-        go.classList.remove('busy');
-        go.querySelector('span').textContent = 'Write a new entry';
-        redraw();
-      });
-    },
-  };
-}
-
-// One entry, full page.
-function entryView(c, entryId) {
-  const { chat, cast } = c;
-  const e = chat.diary.find((x) => x.id === entryId);
-  if (!e) return null;
-  const p = cast.find((x) => x.id === e.who) || cast[0];
-  const n = msgNo(chat, e.msgId);
-  const html = `<div class="screen no-tab cr-screen">
-    ${topbar({ back: `#/diary/${encodeURIComponent(chat.id)}`, title: `${esc(p.name)}’s diary` })}
-    <article class="dy-page">
-      <p class="dy-meta">${tag(p, 22)}<small>${n ? `After message ${n} · ` : ''}${esc(ago(e.at))}</small></p>
-      <h1>${esc(e.title)}</h1>
-      ${e.text.split(/\n\s*\n/).map((t) => `<p>${esc(t.trim())}</p>`).join('')}
-    </article>
-    <div class="dy-acts">${n ? `<a class="rt-pill press" href="#/chat/${encodeURIComponent(chat.id)}/m/${encodeURIComponent(e.msgId)}">${icon('chev', 15)}Jump to that moment</a>` : ''}<button type="button" class="btn-text press" id="dyDel">${icon('trash', 15)}Delete entry</button></div>
-  </div>`;
-  return {
-    html,
-    depth: 3,
-    mount(root) {
-      root.querySelector('#dyDel').addEventListener('click', async () => {
-        if (!(await confirmSheet({ title: 'Delete this entry?', body: 'It can’t be brought back.', ok: 'Delete', danger: true }))) return;
-        chat.diary = chat.diary.filter((x) => x !== e);
-        await saveChat(chat, false);
-        location.hash = `#/diary/${encodeURIComponent(chat.id)}`;
       });
     },
   };

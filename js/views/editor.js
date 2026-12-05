@@ -159,7 +159,7 @@ export function editorView(id) {
     // What the name tag over their lines says (empty: their name; a narrator with no one named: no tag).
     $('#fTagName').addEventListener('input', (e) => (d.tagName = e.target.value.slice(0, 40)));
     // The people a card plays (Edit › Cast). Two or more make it a narrator that keeps each of them
-    // (own colour, Bonds, Diary, picture face).
+    // (own colour, Bonds, picture face).
     const castUI = bindCast(root, d, {
       onChange: () => {
         if (!$('#fTag').matches(':focus')) $('#fTag').value = d.tagline;
