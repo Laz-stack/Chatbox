@@ -1,5 +1,6 @@
 // App state, persisted to the browser. Everything lives on this device.
 import * as db from './db.js';
+import { notAName } from './castnames.js';
 import { uid, setImageResolver } from './util.js';
 import { bondsAt } from './chronicle.js';
 import { tiesAt } from './ties.js';
@@ -523,6 +524,13 @@ export function castOf(ch) {
     if (names.length < 2) return [ch];
     ch.cast = names.map((n, i) => ({ id: `${ch.id}-${i + 1}`, name: n, color: memberColor(ch, i), about: '' }));
     saveCharacter(ch).catch(() => {});
+  }
+  // A cast found by an earlier version of the importer may hold a card section ("Example Dialogue").
+  if (ch.cast.some((m) => notAName(m.name))) {
+    ch.cast = ch.cast.filter((m) => !notAName(m.name));
+    if (ch.cast.length >= 2) ch.tagline = `Plays ${ch.cast.map((m) => m.name).join(', ')}`.slice(0, 80);
+    saveCharacter(ch).catch(() => {});
+    if (ch.cast.length < 2) return [ch];
   }
   return ch.cast.map((m) => ({
     id: m.id,
