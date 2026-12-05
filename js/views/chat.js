@@ -3685,7 +3685,7 @@ export async function chatView(id, focusId = null) {
           ${n?.note && info.about && n.note !== info.about ? `<p class="sheet-p">${esc(info.about)}</p>` : ''}
           ${n?.last ? `<h3 class="wh-h">Last in your story</h3><p class="sheet-p">${esc(n.last)}${noteAt(n) >= 0 ? ` <button type="button" class="wh-jump press" data-wj="${esc(n.msgId)}">Go there</button>` : ''}</p>` : ''}
           ${info.lore ? `<h3 class="wh-h">In the lorebook</h3><p class="sheet-p wh-lore">${esc(firstLine(info.lore.text, 900))}</p>` : ''}
-          <div class="wh-sacts">${can ? `<button type="button" class="wh-b p press" data-ws="ask">${icon('refresh', 15)}Check the story again</button>` : ''}${info.act ? `<button type="button" class="wh-b press" data-ws="act">${esc(info.act.label)}</button>` : ''}${info.person ? '' : `<button type="button" class="wh-b press" data-ws="hide">Not a name · stop marking it</button>`}</div></div>`,
+          <div class="wh-sacts">${can ? `<button type="button" class="wh-b p press" data-ws="ask">${icon('refresh', 15)}Check the story again</button>` : ''}${info.act ? `<button type="button" class="wh-b press" data-ws="act">${esc(info.act.label)}</button>` : ''}${info.person && !ix && ch.cast?.some((x) => x.id === info.person.id) ? `<button type="button" class="wh-b press" data-ws="edit">${icon('edit', 15)}Edit in the cast</button>` : ''}${info.person ? '' : `<button type="button" class="wh-b press" data-ws="hide">Not a name · stop marking it</button>`}</div></div>`,
         onMount(sh, close) {
           undoBack = withBack(close, tok);
           sh.addEventListener('click', async (e) => {
@@ -3698,6 +3698,16 @@ export async function chatView(id, focusId = null) {
             }
             const k = b.dataset.ws;
             if (k === 'act') return location.replace(info.act.hash);
+            if (k === 'edit') {
+              try {
+                sessionStorage.setItem('castOpen', info.person.id);
+              } catch {}
+              // Pop the sheet's own history step first, so Back from Edit returns to the chat.
+              const go = () => (removeEventListener('popstate', go), clearTimeout(t), (location.hash = `#/edit/${ch.id}`));
+              const t = setTimeout(go, 600);
+              addEventListener('popstate', go);
+              return close();
+            }
             if (k === 'hide') {
               hideTerm(chat, info.key);
               termsAt = -1;
@@ -4486,7 +4496,7 @@ export async function chatView(id, focusId = null) {
         onMount(s, close) {
           renderAboard();
           s.querySelectorAll('[data-close]').forEach((a) => a.addEventListener('click', () => close()));
-          s.querySelector('#cardPg')?.addEventListener('click', () => (close(), setTimeout(() => openCardPage({ name: ix ? ix.title : ch.name, picture: ix ? ix.cover : ch.avatarImage, page: cp.page, made: cp.made, back: root.querySelector('#whoBtn') }), 280)));
+          s.querySelector('#cardPg')?.addEventListener('click', () => (close(), setTimeout(() => openCardPage({ name: ix ? ix.title : ch.name, picture: ix ? ix.cover : ch.avatarImage, page: cp.page, made: cp.made, back: root.querySelector('#whoBtn'), cast: !ix && ch.narrator ? ch.cast || [] : [] }), 280)));
           s.querySelector('#viewPic')?.addEventListener('click', () => (close(), setTimeout(() => showFullPicture(ch.avatarImage, ch.name, root.querySelector('#whoBtn')), 280)));
           s.querySelector('#aboard')?.addEventListener('click', (e) => {
             const b = e.target.closest('[data-pass]');

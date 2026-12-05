@@ -6,6 +6,8 @@
 import { esc, download, slug } from './util.js';
 import { icon, toast } from './ui.js';
 import { compileSheet } from './blueprint.js';
+import { nameColor } from './textstyle.js';
+import { notAName } from './castnames.js';
 
 const TAGS = new Set('a abbr b blockquote br center code del details div em figcaption figure font h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q s small span strong sub summary sup table tbody td tfoot th thead tr u ul'.split(' '));
 const DROP = new Set('script style iframe object embed form input button textarea select link meta base svg math noscript template frame frameset'.split(' '));
@@ -128,7 +130,53 @@ const plainOf = (html) => {
 };
 
 // Full screen, like the book view: the card's picture, its name, then the page.
-export function openCardPage({ name, picture, page, made = false, back }) {
+const TITLE_WORDS = /^(old|young|little|big|the|lady|lord|sir|dame|captain|king|queen|prince|princess|mr|mrs|ms|miss|dr|doctor|father|mother|sister|brother|master|madam|saint|st|aunt|uncle|grand|elder)\.?$/i;
+// Names already in the cast wear their colour in the card's text (first and full names).
+function colourCast(root, cast) {
+  const by = new Map();
+  for (const m of cast) {
+    const c = nameColor({ id: m.id, line: { color: m.color } });
+    const first = m.name.split(/\s+/)[0];
+    const firstOk = first !== m.name && !TITLE_WORDS.test(first) && !notAName(first);
+    for (const n of firstOk ? [m.name, first] : [m.name]) if (n.length >= 3 && !by.has(n.toLowerCase())) by.set(n.toLowerCase(), c);
+  }
+  if (!by.size) return;
+  const alts = [...by.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+  let re;
+  try {
+    re = new RegExp(`(?<![\\p{L}\\p{N}])(${alts.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+  } catch {
+    return;
+  }
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.parentElement.closest('a,.cp-nm,h1.cp-name') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const t of nodes) {
+    const txt = t.nodeValue;
+    re.lastIndex = 0;
+    if (!re.test(txt)) continue;
+    re.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let at = 0;
+    for (const mt of txt.matchAll(re)) {
+      // A name written with a capital, not the everyday word.
+      if (!/^\p{Lu}/u.test(mt[0])) continue;
+      frag.append(txt.slice(at, mt.index));
+      const sp = document.createElement('span');
+      sp.className = 'cp-nm';
+      sp.style.setProperty('--c', by.get(mt[0].toLowerCase().replace(/\s+/g, ' ')));
+      sp.textContent = mt[0];
+      frag.append(sp);
+      at = mt.index + mt[0].length;
+    }
+    frag.append(txt.slice(at));
+    t.replaceWith(frag);
+  }
+}
+
+// pick: { known(name) → cast member or null, onPick(name), onOpen(member) }: hold a name in the text
+// and a bar at the bottom offers to add them (or open them, when they're already in the cast).
+export function openCardPage({ name, picture, page, made = false, back, cast = [], pick = null }) {
   const body = cleanPage(page);
   if (!body) return toast('This card has no page of its own.');
   const view = document.createElement('div');
@@ -139,6 +187,54 @@ export function openCardPage({ name, picture, page, made = false, back }) {
   view.innerHTML = `<div class="cp-top"><button type="button" class="cp-x press" aria-label="Close the card page">${icon('x', 18)}</button><b>${esc(name)}</b>
       <button type="button" class="cp-b press" data-cp="copy" aria-label="Copy the text">${icon('copy', 17)}</button><button type="button" class="cp-b press" data-cp="save" aria-label="Download the card page">${icon('download', 17)}</button></div>
     <div class="cp-scroll"><article class="cp-body">${picture ? `<img class="cp-hero" src="${esc(picture)}" alt="">` : ''}<h1 class="cp-name">${esc(name)}</h1>${made ? `<p class="cp-made">Made from what this card keeps. Import it again to get the creator’s own page, if the card has one.</p>` : ''}${body}</article></div>`;
+  if (cast.length) colourCast(view.querySelector('.cp-body'), cast);
+  let onSel = null;
+  let after = null;
+  if (pick) {
+    view.classList.add('cp-picking');
+    view.querySelector('.cp-top b').textContent = 'Pick from the card';
+    view.querySelectorAll('.cp-b').forEach((b) => b.remove());
+    view.querySelector('.cp-top').insertAdjacentHTML('afterend', `<p class="cp-hint">${icon('edit', 18)}<span>Hold a name to highlight it, then add them to the cast.</span></p>`);
+    view.insertAdjacentHTML('beforeend', `<div class="cp-bar" role="status" aria-live="polite" hidden><span class="t"><b></b><span></span></span><button type="button" class="cp-go press"></button></div>`);
+    const bar = view.querySelector('.cp-bar');
+    let held = '';
+    let known = null;
+    onSel = () => {
+      const sel = getSelection();
+      const inBody = sel.rangeCount && view.querySelector('.cp-body').contains(sel.getRangeAt(0).commonAncestorContainer);
+      const raw = inBody ? sel.toString() : '';
+      const n = raw.replace(/\s+/g, ' ').trim().replace(/^[\s"“”'‘’*_(\[{<:;,.!?-]+|[\s"“”'‘’*_)\]}>:;,.!?-]+$/g, '').replace(/['’]s$/i, '').trim();
+      if (!n) {
+        bar.hidden = true;
+        return;
+      }
+      const ok = n.length >= 2 && n.length <= 40 && n.split(' ').length <= 4;
+      held = n;
+      known = ok ? pick.known(n) : null;
+      bar.hidden = false;
+      bar.querySelector('b').textContent = ok ? (known ? known.name : n) : n.slice(0, 40) + (n.length > 40 ? '…' : '');
+      bar.querySelector('.t > span').textContent = !ok ? 'Hold just a name, up to four words' : known ? 'Already in the cast' : 'Not in the cast yet';
+      const go = bar.querySelector('.cp-go');
+      go.hidden = !ok;
+      go.classList.toggle('open', !!known);
+      go.innerHTML = known ? `${icon('edit', 17)}Open` : `${icon('plus', 18)}Add to cast`;
+    };
+    // Tapping the bar can clear the selection on a phone before the tap lands: keep the bar up.
+    let pressing = false;
+    bar.addEventListener('pointerdown', (e) => ((pressing = true), e.preventDefault()));
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) bar.addEventListener(ev, () => setTimeout(() => (pressing = false), 400));
+    const onSel0 = onSel;
+    onSel = () => !pressing && onSel0();
+    document.addEventListener('selectionchange', onSel);
+    bar.querySelector('.cp-go').addEventListener('click', () => {
+      const n = held;
+      const k = known;
+      getSelection().removeAllRanges();
+      // Once the page's own history step is gone, so the next sheet can take one.
+      after = () => (k ? pick.onOpen(k) : pick.onPick(n));
+      close();
+    });
+  }
   document.body.appendChild(view);
   document.documentElement.classList.add('book-open');
   const app = document.getElementById('app');
@@ -148,10 +244,12 @@ export function openCardPage({ name, picture, page, made = false, back }) {
   const shut = () => {
     removeEventListener('popstate', shut);
     removeEventListener('keydown', key, true);
+    if (onSel) document.removeEventListener('selectionchange', onSel);
     document.documentElement.classList.remove('book-open');
     if (app) app.inert = false;
     view.remove();
     back?.focus?.({ preventScroll: true });
+    if (after) setTimeout(after, 0);
   };
   const close = () => (history.state?.cardPage === TOKEN ? history.back() : shut());
   const key = (e) => e.key === 'Escape' && (e.preventDefault(), close());
@@ -160,7 +258,7 @@ export function openCardPage({ name, picture, page, made = false, back }) {
   // A picture whose host is gone: hidden, not a broken icon.
   view.querySelectorAll('.cp-body img').forEach((im) => im.addEventListener('error', () => (im.hidden = true), { once: true }));
   view.querySelector('.cp-x').addEventListener('click', close);
-  view.querySelector('[data-cp="copy"]').addEventListener('click', async () => {
+  view.querySelector('[data-cp="copy"]')?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(plainOf(body));
       toast('Card page copied');
@@ -168,7 +266,7 @@ export function openCardPage({ name, picture, page, made = false, back }) {
       toast('Couldn’t copy. Long-press the text instead.');
     }
   });
-  view.querySelector('[data-cp="save"]').addEventListener('click', () => downloadCardPage({ name, picture, page }));
+  view.querySelector('[data-cp="save"]')?.addEventListener('click', () => downloadCardPage({ name, picture, page }));
   setTimeout(() => view.querySelector('.cp-x').focus({ preventScroll: true }), 30);
 }
 
