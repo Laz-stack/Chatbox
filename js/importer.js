@@ -78,6 +78,71 @@ function castNames(d, meta = {}) {
   return [];
 }
 
+// Cards whose title doesn't list the people ("The S-Rank Party Thinks…") often still lay them out as
+// sections: a heading or a bold line with a name, then a paragraph about them. Find those names in the
+// description and the creator's page, keeping only names the card's text really uses.
+// Returns [{ name, about }] (2 to 8 people) or [].
+const NOT_NAMES = /^(you|user|me|narrator|\{\{user\}\}|\{\{char\}\}|personality|appearance|background|backstory|scenario|story|setting|world|world ?info|lore|notes?|intro(duction)?|about|summary|description|characters?|the cast|cast|rules?|relationships?|bio|history|plot|tags?|credits?|warnings?|tw|cw|updates?|changelog|greetings?|alternate greetings|first message|scenarios?|the party|party|members?|main characters?|side characters?|age|gender|sex|species|race|likes|dislikes|traits|speech|voice|outfit|clothing|body|kinks?|quirks?|goals?|skills?|abilities|powers?|equipment|weapons?|occupation|job|role|faction|location|locations|places|links?|socials?|support|disclaimer|content|overview|info|information|details|extra|bonus|other|misc|features?|commands?|instructions?|guidelines?|format|style|prompt|system|status|stats|inventory|magic|combat|appearance and personality)$/i;
+const cleanName = (s) =>
+  str(s)
+    .replace(/<[^>]+>/g, '')
+    .replace(/[*_#`~[\]{}"“”]/g, '')
+    .split(/\s+[-–—|:(]\s*|\s*[(:,–—]\s*/)[0]
+    .replace(/^(the|lady|lord|sir|dame|princess|prince|queen|king)\s+/i, '')
+    .trim();
+const looksLikeName = (n) => n.length >= 2 && n.length <= 30 && n.split(/\s+/).length <= 3 && /^\p{Lu}/u.test(n) && !NOT_NAMES.test(n) && !/\d{2,}|https?:/i.test(n);
+// The creator's page (HTML or Markdown) as plain lines, one per block.
+const pageLines = (html) =>
+  str(html)
+    .replace(/<\s*(br|\/p|\/h[1-6]|\/div|\/li|\/blockquote|hr)[^>]*>/gi, '\n')
+    .replace(/<img[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;|&rsquo;/g, '’')
+    .split(/\n/)
+    .map((x) => x.trim());
+export function findCast(d) {
+  const desc = str(d.description);
+  const notes = str(d.creator_notes);
+  const all = [desc, str(d.personality), str(d.scenario), str(d.first_mes), ...[].concat(d.alternate_greetings || []).map(str), notes].join('\n');
+  const uses = (n) => (all.match(new RegExp(`(?<![\\p{L}])${n.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'gu')) || []).length;
+  const found = new Map();
+  const add = (raw, about = '') => {
+    const n = cleanName(raw);
+    if (!looksLikeName(n)) return;
+    const k = n.toLowerCase().split(/\s+/)[0];
+    if (!found.has(k)) found.set(k, { name: n, about: str(about).trim().slice(0, 1200) });
+    else if (about && !found.get(k).about) found.get(k).about = str(about).trim().slice(0, 1200);
+  };
+  // In the description: "# Name" / "[Name]" / "**Name**" headings, "Name:" lines alone, Name: fields, W++.
+  const fromDesc = [];
+  for (const m of desc.matchAll(/^\s*(?:#{1,4}\s*\[?([^\n#\]]{2,40})\]?|\[([^\]\n]{2,30})\]|\*\*([^*\n]{2,40})\*\*\s*:?|([\p{Lu}][\p{L}'’-]+(?: [\p{Lu}][\p{L}'’-]+){0,2})\s*:)\s*$/gmu)) fromDesc.push(m[1] || m[2] || m[3] || m[4]);
+  for (const m of desc.matchAll(/^\s*(?:full\s+)?(?:name|character(?:\s+name)?)\s*[:=]\s*["']?([^\n"';(,]{2,40})/gim)) fromDesc.push(m[1]);
+  for (const m of desc.matchAll(/\[\s*character\s*\(\s*"([^"]{2,40})"\s*\)/gi)) fromDesc.push(m[1]);
+  // Section text for each heading name, from the description.
+  const sectionAbout = (n) => {
+    const at = desc.search(new RegExp(`^\\s*(?:#{1,4}\\s*|\\[|\\*\\*)?(?:the\\s+)?${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b.*$`, 'im'));
+    if (at < 0) return '';
+    const rest = desc.slice(at);
+    const next = rest.slice(1).search(/^\s*(?:#{1,4}\s|\[[^\]\n]{2,30}\]\s*$|\*\*[^*\n]{2,40}\*\*\s*:?\s*$|={3,})/m);
+    return (next > 0 ? rest.slice(0, next + 1) : rest).slice(0, 1600);
+  };
+  for (const r of fromDesc) add(r, sectionAbout(cleanName(r)));
+  // On the creator's page: a short line with a name, then a paragraph about them.
+  const lines = pageLines(notes);
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l || l.length > 34 || /[.!?]$/.test(l)) continue;
+    let j = i + 1;
+    while (j < lines.length && !lines[j]) j++;
+    const para = lines[j] || '';
+    if (para.length >= 60 && /[.!?"”]$/.test(para)) add(l, para);
+  }
+  const list = [...found.values()].filter((p) => uses(p.name) >= 2);
+  return list.length >= 2 && list.length <= 8 ? list : [];
+}
+
 // Rules: split the description into chunks ("===" lines, else "# " headings) and match chunk headings to names.
 function splitByRules(desc, names) {
   const first = (s) => s.trim().split(/\s+/)[0].toLowerCase();
@@ -112,7 +177,10 @@ async function splitByAI(conn, d, names) {
 function planCard(json, image, sourceName, cardTitle = '') {
   const d = cardData(json);
   const meta = json.metadata || {};
-  const names = castNames(d, meta);
+  let names = castNames(d, meta);
+  // No people in the title: look for them in the description and the creator's page.
+  const found = names.length >= 2 ? [] : findCast(d);
+  if (found.length >= 2) names = found.map((p) => p.name);
   const split = names.length >= 2 ? splitByRules(str(d.description), names) : { chars: [], world: '' };
   const kind = names.length < 2 ? 'single' : split.chars.length >= 2 ? 'multi' : 'unsure';
   const tags = [].concat(d.tags || []).map(str).filter(Boolean);
@@ -125,6 +193,7 @@ function planCard(json, image, sourceName, cardTitle = '') {
     sourceName,
     title: title.slice(0, 80) || 'Imported story',
     names,
+    abouts: Object.fromEntries(found.map((p) => [p.name, p.about])),
     kind,
     cast: split.chars,
     world: split.world,
@@ -295,7 +364,7 @@ export async function applyPlan(plan, mode) {
       tagline: plan.names.length >= 2 ? `Plays ${plan.names.join(', ')}`.slice(0, 80) : str(plan.blurb).split(/[.!?]/)[0].slice(0, 80),
       narrator: plan.names.length >= 2,
       // The people it plays, each with a colour and (when the card splits cleanly) their own description.
-      cast: plan.names.length >= 2 ? (plan.cast?.length >= 2 ? plan.cast.map((c) => ({ name: c.name, about: c.text || '' })) : plan.names.map((n) => ({ name: n, about: '' }))) : undefined,
+      cast: plan.names.length >= 2 ? (plan.cast?.length >= 2 ? plan.cast.map((c) => ({ name: c.name, about: c.text || '' })) : plan.names.map((n) => ({ name: n, about: plan.abouts?.[n] || '' }))) : undefined,
       persona: [str(d.description), d.personality && `Personality: ${d.personality}`, d.system_prompt, d.mes_example && `Example dialogue:\n${d.mes_example}`].filter((x) => str(x).trim()).join('\n\n'),
       scenario: str(d.scenario),
       firstMessage: plan.openings[0] || '',

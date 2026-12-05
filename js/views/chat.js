@@ -1,5 +1,5 @@
 import { savePersona } from '../store.js';
-import { S, castOf, storyName, character, getChat, saveChat, saveCharacter, saveSettings, connectionFor, textOf, named, resetChat, recordFare, meter, interchange, isInterchangeId, chatsFor, startNewChat, deleteChat, setHidden, blankCharacter, saveInterchange, personaFor, personaById, newChat, branchChat, saveImages } from '../store.js';
+import { S, castOf, memberColor, storyName, character, getChat, saveChat, saveCharacter, saveSettings, connectionFor, textOf, named, resetChat, recordFare, meter, interchange, isInterchangeId, chatsFor, startNewChat, deleteChat, setHidden, blankCharacter, saveInterchange, personaFor, personaById, newChat, branchChat, saveImages } from '../store.js';
 import { textSheet } from './text.js';
 import { replyStyleSheet } from './settings.js';
 import { textPrefs, nameColor } from '../textstyle.js';
@@ -26,6 +26,7 @@ import { GAMES, detectGame, openGame, openGamePicker, gameNote } from '../miniga
 import { splitWalls, splitPieces } from '../readable.js';
 import { openBook, closeBook } from '../bookview.js';
 import { openCardPage, cardPageOf } from '../cardpage.js';
+import { findCast } from '../importer.js';
 import { KIND, KIND_ICON, keyOf as termKey, termsOf, markTerms, askWhois, saveNote, hideTerm } from '../whois.js';
 import { sttSupported, listen, speakParts, stopParts } from '../voice.js';
 import { voiceSheet } from './voicesheet.js';
@@ -3117,6 +3118,31 @@ export async function chatView(id, focusId = null) {
     root.querySelector('#clockBtn').addEventListener('click', openClock);
     updateClock();
     // A chat that translates itself: the newest reply, if it came in while translation was off or away.
+    // A card imported as one character that really has several people (their names in the description
+    // or on the creator's page, not in the title): offer once to play them as a cast.
+    if (!ix && !ch.narrator && !ch.castAsked) {
+      const found = findCast({ description: ch.persona, scenario: ch.scenario, first_mes: ch.firstMessage, alternate_greetings: ch.greetings, creator_notes: ch.cardPage });
+      if (found.length >= 2)
+        setTimeout(async () => {
+          if (destroyed) return;
+          ch.castAsked = true;
+          const names = found.map((p) => p.name);
+          const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
+          const yes = await confirmSheet({ title: `${names.length} people in this card`, body: `${esc(list)} are all in <b>${esc(ch.name)}</b>. Play them as a cast? Each gets their own colour and name tag, their own Bonds and Diary, and a Who’s who card. Your chat stays as it is.`, ok: 'Set up the cast', cancel: 'Keep as one character' });
+          if (yes) {
+            ch.narrator = true;
+            ch.callAs = '';
+            ch.cast = found.map((p, i) => ({ id: `${ch.id}-${i + 1}`, name: p.name, color: memberColor(ch, i), about: p.about }));
+            ch.tagline = `Plays ${names.join(', ')}`.slice(0, 80);
+          }
+          await saveCharacter(ch);
+          if (yes && !destroyed) {
+            dispatchEvent(new HashChangeEvent('hashchange'));
+            setTimeout(() => toast(`${list} each have their own colour now. Change them in Edit › Characters in this card.`), 400);
+          }
+        }, 900);
+      else if (!ch.castAsked) (ch.castAsked = true), saveCharacter(ch).catch(() => {});
+    }
     if (chat.autoTr?.lang) setTimeout(() => autoTr([...chat.messages].reverse().find((m) => m.role === 'assistant' && !m.dir)), 600);
 
     // Sync brought newer messages into this chat (updated in place): redraw when it's safe.
