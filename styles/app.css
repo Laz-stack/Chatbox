@@ -2587,6 +2587,8 @@ button.nm-tag { border: 0; cursor: pointer; text-align: left; }
 .bw-rows { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
 .bw-rw { background: var(--plate); border-radius: 14px; padding: 13px 14px; display: flex; justify-content: space-between; font: 700 14px/1.2 var(--font); color: var(--white); }
 .bw-rw span { color: var(--soft); font-weight: 500; }
+.bw-pg { width: 100%; min-height: 48px; align-items: center; text-align: left; }
+.bw-pg span { display: inline-flex; align-items: center; gap: 2px; color: var(--white); font-weight: 700; }
 .bw-acts { display: flex; gap: 10px; margin-top: 14px; }
 .bw-go { flex: 1; height: 54px; border-radius: 999px; background: var(--yellow); color: var(--bg); font: 800 17px/1 var(--font); display: flex; align-items: center; justify-content: center; gap: 8px; }
 .bw-alt { height: 54px; padding: 0 20px; border-radius: 999px; background: var(--plate); color: var(--white); font: 700 15px/1 var(--font); }

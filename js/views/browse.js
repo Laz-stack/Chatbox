@@ -565,7 +565,7 @@ export function mountBrowse(root, items, { sortLabel = '', openCard, onMove, sta
 }
 
 // The character, opened from the card: the picture grows to fill the screen.
-export function openDetail(it, fromEl, { onContinue, onNew } = {}) {
+export function openDetail(it, fromEl, { onContinue, onNew, onPage } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'bw-det';
   wrap.setAttribute('role', 'dialog');
@@ -574,7 +574,7 @@ export function openDetail(it, fromEl, { onContinue, onNew } = {}) {
   wrap.style.setProperty('--c', it.color);
   wrap.innerHTML = `<div class="bw-dp"><div class="bw-dart">${art(it)}</div></div><button type="button" class="bw-x press" aria-label="Close">${icon('x', 22)}</button>
   <div class="bw-db"><h3>${esc(it.name)}</h3><p>${esc(it.tagline)}</p>
-  <div class="bw-rows"><div class="bw-rw">Chats<span>${it.n || 'None yet'}</span></div><div class="bw-rw">Last ride<span>${esc(it.when)}</span></div></div>
+  <div class="bw-rows"><div class="bw-rw">Chats<span>${it.n || 'None yet'}</span></div><div class="bw-rw">Last ride<span>${esc(it.when)}</span></div>${onPage ? `<button type="button" class="bw-rw bw-pg press" data-page>Card page<span>Read${icon('chev', 16)}</span></button>` : ''}</div>
   <div class="bw-acts"><button type="button" class="bw-go press" data-go>${icon('talk', 20)}${it.n ? 'Continue' : 'Start chat'}</button>${it.kind === 'char' && it.n ? '<button type="button" class="bw-alt press" data-new>New chat</button>' : ''}</div></div>`;
   const behind = [document.getElementById('app'), ...document.querySelectorAll('.tabbar')].filter(Boolean);
   const prev = document.activeElement;
@@ -640,6 +640,8 @@ export function openDetail(it, fromEl, { onContinue, onNew } = {}) {
     fn?.(it);
   };
   wrap.querySelector('[data-go]').onclick = act(onContinue);
+  // The card page opens on top; closing it comes back here.
+  wrap.querySelector('[data-page]')?.addEventListener('click', (e) => onPage(it, e.currentTarget));
   const nw = wrap.querySelector('[data-new]');
   if (nw) nw.onclick = act(onNew);
   setTimeout(() => !closed && wrap.querySelector('.bw-x').focus({ preventScroll: true }), 60);

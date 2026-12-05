@@ -1,6 +1,7 @@
 // Platform: the big Browse card (owner picks v49: Gallery, then the Poster layout).
 // Grid view, Search and Filters sit behind the ⋯. The old Platform home (Continue card, Departures, Logbook) is the Lines tab now.
-import { S, startNewChat } from '../store.js';
+import { S, startNewChat, character, interchange } from '../store.js';
+import { openCardPage, cardPageOf } from '../cardpage.js';
 import { tabbar, toast, openMenu, emptySign } from '../ui.js';
 import { icon } from '../icons.js';
 import { browseHTML, mountBrowse, openDetail } from './browse.js';
@@ -48,6 +49,13 @@ export function platformView() {
           openCard: (it, el) =>
             openDetail(it, el, {
               onContinue: (x) => (location.hash = `#/chat/${x.id}`),
+              onPage: (x, btn) => {
+                const ix = x.kind === 'ix' ? interchange(x.id) : null;
+                const ch = ix ? null : character(x.id);
+                const cp = cardPageOf(ix || ch);
+                if (!cp) return toast('This card has no page of its own.');
+                openCardPage({ name: x.name, picture: ix ? ix.cover : ch.avatarImage, page: cp.page, made: cp.made, back: btn, cast: ch?.narrator ? ch.cast || [] : [] });
+              },
               onNew: async (x) => {
                 const c = await startNewChat(x.id);
                 location.hash = `#/chat/${c.id}`;
