@@ -36,7 +36,7 @@ import { scenesSheet } from './scenes.js';
 import { parseChoices, choicesHTML, colourNames, wrapParas } from '../reading.js';
 import { esc, uid, clamp, formatMessage, markProse, fmtNum, estimateTokens, inkOn, ago, plain, detectMood, copyText, download, slug, reducedMotion, motion, lineAccent, EASE_OUT, resizeImage, flyFrames, takeOver, snapBack } from '../util.js';
 import { avatarTile } from '../avatar.js';
-import { windowSheet as openWindowSheet, pale } from '../scenepicker.js';
+import { pale } from '../scenepicker.js';
 import { speak, stopSpeaking, ttsSupported } from '../tts.js';
 import { exportCardPng } from '../cards.js';
 import { chatSound, silence, signal, ambienceNow, musicPlaying } from '../sound.js';
@@ -204,7 +204,7 @@ export async function chatView(id, focusId = null) {
       <button type="button" class="snd-btn press" id="sndBtn" hidden aria-haspopup="dialog" aria-label="Sound"><span class="snd-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
       ${ibtn('more', 'Chat options', { id: 'moreBtn' })}
     </header>
-    <div class="win${winPics().length ? ' has-pic' : ''}${chat.winFold ? ' fold' : ''}" id="win"${chat.winOff ? ' hidden' : ''} data-k="${esc(winKey())}"><div class="win-pic" id="winPic"${ix ? '' : ` data-av="win:${esc(ch.id)}"`}>${winPicHTML()}</div><button type="button" class="sign press" id="signBtn" aria-controls="winPic" aria-label="Where you are">${signHTML()}</button></div>
+    <div class="win${winPics().length ? ' has-pic' : ''}${chat.winFold ? ' fold' : ''}" id="win" hidden data-k="${esc(winKey())}"><div class="win-pic" id="winPic"${ix ? '' : ` data-av="win:${esc(ch.id)}"`}>${winPicHTML()}</div><button type="button" class="sign press" id="signBtn" aria-controls="winPic" aria-label="Where you are">${signHTML()}</button></div>
     <button type="button" class="hold-pill press" id="holdPill" hidden></button>
     <button type="button" class="act-tab" id="actTab" aria-expanded="false" aria-controls="actDrawer" hidden><b id="actN"></b><span aria-hidden="true"></span></button>
     <div class="act-dim" id="actDim" hidden></div>
@@ -226,6 +226,7 @@ export async function chatView(id, focusId = null) {
     </form>
     <section class="vbar" id="vbar" hidden aria-label="Voice mode"></section>
     ${ix && !scene ? `<section class="wbar" id="wbar" hidden aria-live="polite" aria-label="Watching"><div class="wb-t"><b id="wbT"></b><small id="wbS"></small><div class="wb-line" aria-hidden="true">${ix.people.map((p, k) => `<i style="left:calc(${(k / Math.max(1, ix.people.length - 1)) * 100}% - ${(k / Math.max(1, ix.people.length - 1)) * 16}px);--c:${p.line?.color || '#2EAA67'}"></i>`).join('')}<span class="wb-train"></span></div></div><button type="button" class="wb-stop press" id="wbStop">Stop</button></section>` : ''}
+    <div class="fb-marks" id="fbMarks" hidden role="group" aria-label="Bookmarks"></div>
     <form class="findbar" id="findbar" hidden role="search" aria-label="Find in this chat">
       <button type="button" class="ibtn ghost press" id="fbClose" aria-label="Close find">${icon('x', 20)}</button>
       <label class="fb-field"><input id="fbIn" type="search" placeholder="Find in this chat" aria-label="Find in this chat" autocomplete="off" enterkeyhint="search"><span class="num" id="fbN" aria-live="polite"></span></label>
@@ -670,12 +671,14 @@ export async function chatView(id, focusId = null) {
         label: 'Chapters',
         html: `<h2 class="sheet-title">Chapters</h2><p class="sheet-p">${spans.length ? `${esc(ix ? ix.title : ch.name)} · ${spans.length} chapter${spans.length === 1 ? '' : 's'}. Tap one to jump there.` : `No chapters yet. With Track the story on, they’re added as the story moves into a new arc, or start one yourself.`}</p>
           ${spans.length ? `<ol class="chs" style="--c:${line}">${rows}</ol>` : ''}
+          ${chat.messages.filter((m) => !m.dir).length >= 2 ? `<button type="button" class="ch-start press" id="chRecap">${icon('restart', 16)}Recap of the story so far</button>` : ''}
           ${canStart ? `<button type="button" class="ch-start press" id="chStart">${icon('plus', 16)}Start chapter ${spans.length + (spans.length || chat.messages.length === 1 ? 1 : 2)} at the latest message</button>` : ''}`,
         onMount(s, close) {
           s.addEventListener('click', (e) => {
             const g = e.target.closest('[data-go]');
             if (g) return close(), setTimeout(() => goChapter(g.dataset.go), 320);
             if (e.target.closest('#chStart')) close(), setTimeout(() => chapterNameSheet({ m: last }), 320);
+            if (e.target.closest('#chRecap')) close(), setTimeout(() => showRecap(true), 320);
           });
         },
       });
@@ -877,6 +880,16 @@ export async function chatView(id, focusId = null) {
       out.textContent = `${find.at + 1} of ${n}`;
       reach(find.hits[find.at], 'center');
     }
+    // Bookmarks live in Find: while the search box is empty, a row of them sits above it.
+    function paintMarks() {
+      const box = root.querySelector('#fbMarks');
+      const pos = new Map(chat.messages.map((m, k) => [m.id, k]));
+      const list = (chat.marks || []).filter((b) => pos.has(b.msgId)).sort((a, b) => pos.get(b.msgId) - pos.get(a.msgId));
+      const on = !root.querySelector('#findbar').hidden && !find.q && list.length;
+      box.hidden = !on;
+      if (!on) return;
+      box.innerHTML = `<span class="fbm-l">${icon('pin', 14)}Bookmarks</span>${list.map((b) => `<button type="button" class="press" data-fbm="${esc(b.msgId)}">${esc(b.title)}</button>`).join('')}<button type="button" class="press fbm-all" data-fbm-all>All…</button>`;
+    }
     function openFind() {
       const fb = root.querySelector('#findbar');
       fb.hidden = false;
@@ -887,11 +900,13 @@ export async function chatView(id, focusId = null) {
       inp.value = find.q;
       setTimeout(() => inp.focus(), 30);
       if (find.q) markAll(find.q), showHit(find.hits.length - 1);
+      paintMarks();
     }
     function closeFind() {
       unmark();
       find.hits = [];
       root.querySelector('#findbar').hidden = true;
+      root.querySelector('#fbMarks').hidden = true;
       root.querySelector('#composer').hidden = false;
       chips.hidden = false;
       root.querySelector('#nextbar')?.removeAttribute('hidden');
@@ -2844,7 +2859,6 @@ export async function chatView(id, focusId = null) {
       const p = m?.pics.find((x) => x.id === pid);
       const who = m && (ix ? speakerOf(m) : ch);
       return [
-        { icon: 'image', label: chat.bgPic === p?.key ? 'Remove as background' : 'Use as background', short: chat.bgPic === p?.key ? 'Remove background' : 'Use as background', on: () => picAction(pid, 'bg') },
         // Only for characters shown as a letter.
         ...(who && !who.avatarImage && who.preset === 'initial' ? [{ icon: 'user', label: `Use as ${who.name}’s portrait`, short: 'Use as portrait', on: () => picAction(pid, 'portrait') }] : []),
         // Same prompt, same model and size, new seeds (as many as Copies says).
@@ -3953,9 +3967,92 @@ export async function chatView(id, focusId = null) {
     }
     // The ⋯ menu (Station board): a sheet from the bottom with the four most-used actions as big buttons,
     // then everything else in labelled groups. '#Name' starts a group; quick items become the buttons.
+    // Hide or delete: one row, then a choice (hiding keeps everything; deleting asks once more).
+    function hideOrDelete() {
+      openSheet({
+        label: 'Hide or delete this chat',
+        html: `<h2 class="sheet-title">Hide or delete this chat?</h2><p class="sheet-p">Hiding keeps everything and only takes it off Platform and Lines. Deleting removes its messages, notes and memory for good.</p>
+          <div class="cm-grp hd-ch">
+            <button type="button" class="cm-row press" data-hd="hide"><span class="cm-ic">${icon(chat.hidden ? 'eye' : 'eyeoff', 17)}</span><span class="cm-tx"><b>${chat.hidden ? 'Show it on Lines again' : 'Hide it'}</b><small>${chat.hidden ? 'It’s hidden from Platform and Lines now' : 'Off Platform and Lines; nothing is deleted'}</small></span></button>
+            <button type="button" class="cm-row danger press" data-hd="del"><span class="cm-ic">${icon('trash', 17)}</span><span class="cm-tx"><b>Delete it</b><small>${ix ? 'Messages, notes and memory' : `Other chats with ${ch.narrator ? 'this card' : esc(ch.name.split(' ')[0])} stay`}</small></span></button>
+          </div>`,
+        onMount(s, close) {
+          s.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-hd]');
+            if (!b) return;
+            close();
+            if (b.dataset.hd === 'hide') {
+              const on = !chat.hidden;
+              await setHidden('chat', chat.id, on);
+              if (!on) return toast('This chat is back on Lines');
+              location.hash = '#/lines/recent';
+              setTimeout(() => toast('Chat hidden · find it under Lines › Recent › Hidden', { action: 'Undo', onAction: () => setHidden('chat', chat.id, false).then(() => dispatchEvent(new HashChangeEvent('hashchange'))) }), 350);
+              return;
+            }
+            if (!(await confirmSheet({ title: 'Delete this chat?', body: `Messages, notes and memory go too.${ix ? '' : ` Other chats with ${ch.narrator ? 'this card' : esc(ch.name.split(' ')[0])} stay.`} This can’t be undone.`, ok: 'Delete chat', danger: true }))) return;
+            await deleteChat(chat.id);
+            location.hash = '#/lines/recent';
+            setTimeout(() => toast('Chat deleted'), 350);
+          });
+        },
+      });
+    }
+    function exportSheet() {
+      if (ix) return exportStory();
+      openSheet({
+        label: 'Export',
+        html: `<h2 class="sheet-title">Export</h2><p class="sheet-p">Save this chat as a story to read, or the character card to share or import elsewhere.</p>
+          <div class="cm-grp hd-ch">
+            <button type="button" class="cm-row press" data-ex="story"><span class="cm-ic">${icon('download', 17)}</span><span class="cm-tx"><b>This chat as a story</b><small>The messages as one text file</small></span></button>
+            <button type="button" class="cm-row press" data-ex="card"><span class="cm-ic">${icon('box', 17)}</span><span class="cm-tx"><b>The character card</b><small>A PNG card with everything inside</small></span></button>
+          </div>`,
+        onMount(s, close) {
+          s.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-ex]');
+            if (!b) return;
+            close();
+            if (b.dataset.ex === 'story') return exportStory();
+            download(await exportCardPng(ch), slug(ch.name) + '.card.png');
+          });
+        },
+      });
+    }
+    const openCard = () => {
+      const cp = cardPageOf(ix ? { ...ix, people: ix.people } : ch);
+      if (!cp) return toast('This card has no page of its own.');
+      openCardPage({ name: ix ? ix.title : ch.name, picture: ix ? ix.cover : ch.avatarImage, page: cp.page, made: cp.made, back: root.querySelector('#moreBtn'), cast: !ix && ch.narrator ? ch.cast || [] : [] });
+    };
+    // Sub-lists inside the same sheet (Voice, People), each with a Back row to the main list.
+    const backRow = () => ({ icon: 'back', label: 'Back', back: true, nav: () => [mainItems(), mainOpts()] });
+    const voiceRow = () => ({
+      icon: 'speaker',
+      label: 'Voice',
+      sub: sttSupported ? 'Hands-free mode and voices' : 'Who reads which lines',
+      nav: () => [
+        [backRow(), ...(sttSupported ? [{ icon: 'mic', label: 'Voice mode (hands-free)', sub: 'Talk, and hear the replies', on: () => vmStart() }] : []), ...(ix ? ix.people.map((p) => ({ icon: 'speaker', label: `${p.name}’s voice`, on: () => voiceSheet(p, { onSave: async (v) => ((p.voice = v), await saveCharacter(p)) }) })) : [{ icon: 'speaker', label: ch.narrator ? 'Narrator’s voice' : `${ch.name}’s voice`, on: () => voiceSheet(ch, { onSave: async (v) => ((ch.voice = v), await saveCharacter(ch)) }) }])],
+        { title: 'Voice' },
+      ],
+    });
+    const peopleRow = () => {
+      const cast = ix ? ix.people : castOf(ch);
+      const diaryOf = (p) => async () => {
+        S.settings.diaryWho = { ...(S.settings.diaryWho || {}), [chat.id]: p.id };
+        await saveSettings();
+        location.hash = `#/diary/${encodeURIComponent(chat.id)}`;
+      };
+      const bonds = { icon: 'heart', label: 'Bonds', sub: cast.length > 1 ? 'How they feel about you, and about each other' : 'How they feel about you', on: () => (location.hash = `#/bonds/${encodeURIComponent(chat.id)}`) };
+      return {
+        icon: 'user',
+        label: 'People',
+        sub: 'Bonds and diaries',
+        nav: () => [[backRow(), bonds, ...cast.map((p) => ({ icon: 'edit', label: `${p.name}’s diary`, on: diaryOf(p) }))], { title: 'People' }],
+      };
+    };
+    // The ⋯ menu (Station board): a sheet from the bottom with the most-used actions as big buttons,
+    // then everything else in labelled groups. '#Name' starts a group; quick items become the buttons.
     const menuRows = () => [
+        { quick: true, icon: 'card', label: 'Card page', on: openCard },
         { quick: true, icon: 'search', label: 'Find', on: openFind },
-        { quick: true, icon: 'pin', label: (chat.marks || []).length ? `Bookmarks ${chat.marks.length}` : 'Bookmarks', on: bookmarksSheet },
         { quick: true, icon: 'bell', label: 'Sound', on: () => soundSheet({ chat, ch, ix, onChange: updSnd }) },
         { quick: true, icon: 'sliders', label: 'Text', on: textSheet },
         '#This chat',
@@ -3964,51 +4061,27 @@ export async function chatView(id, focusId = null) {
               { icon: 'card', label: scene ? 'Edit carriage' : 'Edit interchange', on: () => (location.hash = `#/interchange/${ix.id}`) },
               { icon: 'talk', label: scene ? 'Switch to Take turns' : 'Switch to One scene', on: switchMode },
             ]
-          : [{ icon: 'card', label: 'Edit character', on: () => (location.hash = `#/edit/${ch.id}`) }]),
-        ...(ix ? [] : [{ icon: 'image', label: 'Window', on: sceneSheet }]),
-        { toggle: !chat.winOff, icon: chat.winOff ? 'eye' : 'eyeoff', label: 'Station sign', sub: chat.winOff ? 'Hidden in this chat' : 'Shown above the chat', on: async () => {
-          chat.winOff = !chat.winOff;
-          root.querySelector('#win').hidden = chat.winOff;
-          await saveChat(chat);
-          toast(chat.winOff ? 'Station sign hidden. ⋯ › Station picture › Station sign brings it back.' : 'Station sign shown');
-        } },
+          : [{ icon: 'edit', label: 'Edit character', on: () => (location.hash = `#/edit/${ch.id}`) }]),
         { icon: 'user', label: me().name?.trim() ? `You: ${me().name.trim()}` : 'You', on: personaSheet },
-        ...(ix ? [] : [{ icon: 'plus', label: 'New chat', on: newChatHere }, { icon: 'file', label: `Chats with ${ch.name}`, on: chatsSheet }]),
-        { icon: chat.hidden ? 'eye' : 'eyeoff', label: chat.hidden ? 'Show this chat on Lines' : 'Hide this chat', sub: chat.hidden ? 'It’s hidden from Platform and Lines' : 'Off Platform and Lines; nothing is deleted', on: async () => {
-          const on = !chat.hidden;
-          await setHidden('chat', chat.id, on);
-          if (!on) return toast('This chat is back on Lines');
-          location.hash = '#/lines/recent';
-          setTimeout(() => toast('Chat hidden · find it under Lines › Recent › Hidden', { action: 'Undo', onAction: () => setHidden('chat', chat.id, false).then(() => dispatchEvent(new HashChangeEvent('hashchange'))) }), 350);
-        } },
-        { icon: 'trash', label: 'Delete this chat', danger: true, on: async () => {
-          if (!(await confirmSheet({ title: 'Delete this chat?', body: `Messages, notes and memory go too.${ix ? '' : ` Other chats with ${esc(ch.name.split(' ')[0])} stay.`} This can’t be undone.`, ok: 'Delete chat', danger: true }))) return;
-          await deleteChat(chat.id);
-          location.hash = '#/lines/recent';
-          setTimeout(() => toast('Chat deleted'), 350);
-        } },
+        ...(ix ? [] : [{ icon: 'file', label: `Chats with ${ch.name}`, on: chatsSheet }]),
+        { icon: 'trash', label: 'Hide or delete…', sub: chat.hidden ? 'Hidden from Platform and Lines' : '', on: hideOrDelete },
         '#Story',
         { icon: 'route', label: 'Route map', sub: 'The stations so far', on: () => (location.hash = `#/route/${encodeURIComponent(chat.id)}`) },
-        { icon: 'book', label: 'Chapters', on: chaptersSheet },
-        ...(chat.messages.filter((m) => !m.dir).length >= 2 ? [{ icon: 'restart', label: 'Recap so far', on: () => showRecap(true) }] : []),
-        { icon: 'heart', label: 'Bonds', on: () => (location.hash = `#/bonds/${encodeURIComponent(chat.id)}`) },
-        { icon: 'edit', label: 'Diary', on: () => (location.hash = `#/diary/${encodeURIComponent(chat.id)}`) },
+        { icon: 'book', label: 'Chapters', sub: chat.messages.filter((m) => !m.dir).length >= 2 ? 'And a recap of the story so far' : '', on: chaptersSheet },
+        peopleRow(),
         { icon: 'mappin', label: hereOf(chat) ? `World map: ${hereOf(chat).name}` : 'World map', sub: 'The places in this story', on: () => (location.hash = `#/map/${encodeURIComponent(chat.id)}`) },
         { icon: 'dice', label: advOn(chat) ? 'Quests and items' : 'Adventure mode', on: () => (location.hash = `#/adventure/${encodeURIComponent(chat.id)}`) },
         { icon: 'clock', label: clockOn(chat) ? `Story time: ${longText(chat.clock)}` : 'Story time', on: openClock },
         { icon: 'dice', label: 'Mini-games', sub: 'Cards, dice, a lock, a riddle, a chase, a target', on: () => playGame() },
         '#Memory',
         { icon: 'spark', label: 'Memory and notes', on: () => (location.hash = `#/memory/${encodeURIComponent(chat.id)}`) },
-        { icon: 'layers', label: scenesOf(chat).length ? `Scenes (${scenesOf(chat).length})` : 'Scenes', on: () => scenesSheet(chat, { title: ch.name, onWindow: () => setScene() }) },
+        { icon: 'layers', label: scenesOf(chat).length ? `Scenes (${scenesOf(chat).length})` : 'Scenes', on: () => scenesSheet(chat, { title: ch.name }) },
         { icon: 'receipt', label: 'Final prompt', on: () => (location.hash = `#/final/${encodeURIComponent(chat.id)}`) },
-        ...(ttsSupported ? ['#More', ...(sttSupported ? [{ icon: 'mic', label: 'Voice mode (hands-free)', on: () => vmStart() }] : []), { icon: 'speaker', label: ix ? 'Voices' : `${ch.name}’s voice`, on: voicesMenu }] : []),
-        ...(ttsSupported ? [] : ['#More']),
-        { toggle: drawerOn(), icon: 'bell', label: 'Activity drawer', sub: drawerOn() ? 'Changes and twists in a side drawer' : 'Shown as lines in the story', on: () => { S.settings.activity = drawerOn() ? 'off' : 'drawer'; saveSettings(); renderAll(); setActivity(); } },
-        { toggle: gamesOn(), icon: 'dice', label: 'Mini-game offers', sub: gamesOn() ? 'A Play chip when the scene fits a game' : 'Only from Story › Mini-games', on: () => { S.settings.games = gamesOn() ? 'off' : 'on'; saveSettings(); renderChips(); } },
+        '#More',
+        ...(ttsSupported ? [voiceRow()] : []),
         { icon: 'asterisk', label: 'Reply style', on: () => replyStyleSheet(() => updateTokens()) },
         { icon: 'talk', label: chat.autoTr?.lang ? `Translate: ${chat.autoTr.lang}` : 'Translate this chat', sub: 'New replies in your language', on: translateChatSheet },
-        { icon: 'download', label: 'Export as story', on: exportStory },
-        ...(ix ? [] : [{ icon: 'box', label: 'Export card (PNG)', on: async () => download(await exportCardPng(ch), slug(ch.name) + '.card.png') }]),
+        { icon: 'download', label: 'Export…', sub: ix ? 'This chat as a story' : 'As a story, or the character card', on: exportSheet },
         ...(ix ? ['#'] : []),
         ...(!ix ? [] : [{
           icon: 'trash',
@@ -4417,23 +4490,6 @@ export async function chatView(id, focusId = null) {
       });
     }
 
-    function sceneSheet() {
-      openWindowSheet({
-        value: { win: ch.win || 'card', scene: ch.scene || 'none' },
-        pic: ch.avatarImage,
-        name: ch.name,
-        letter: ch.line?.letter,
-        color: ch.line?.color || '#0A0A0A',
-        num: signInfo().num,
-        async onSave(d) {
-          Object.assign(ch, { win: d.win, scene: d.scene });
-          await saveCharacter(ch);
-          setScene();
-          toast('Window saved');
-        },
-      });
-    }
-
     // ---------- events ----------
     root.querySelector('#composer').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -4761,12 +4817,18 @@ export async function chatView(id, focusId = null) {
           find.q = inp.value.trim();
           markAll(find.q);
           showHit(find.hits.length - 1); // start from the newest match
+          paintMarks();
         }, 160);
       });
       fb.addEventListener('submit', (e) => (e.preventDefault(), showHit(find.at - 1)));
       root.querySelector('#fbUp').addEventListener('click', () => showHit(find.at - 1));
       root.querySelector('#fbDown').addEventListener('click', () => showHit(find.at + 1));
       root.querySelector('#fbClose').addEventListener('click', closeFind);
+      root.querySelector('#fbMarks').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-fbm]');
+        if (b) return closeFind(), jumpTo(b.dataset.fbm);
+        if (e.target.closest('[data-fbm-all]')) bookmarksSheet();
+      });
       inp.addEventListener('keydown', (e) => e.key === 'Escape' && closeFind());
     }
     root.querySelector('#wbStop')?.addEventListener('click', () => stopWatch(true));
