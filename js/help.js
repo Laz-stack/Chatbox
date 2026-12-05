@@ -24,6 +24,7 @@ export const INDEX = [
   { kind: 'set', t: 'Nightmare (on this phone)', where: `${DEPOT} › Connections › Pictures`, ic: 'image', w: 'stable diffusion local address token allow browser pages', go: '#/connections/pictures' },
   { kind: 'set', t: 'Lorebook', where: `${DEPOT} › AI`, ic: 'book', w: 'world info entries keys lore', go: '#/lore' },
   { kind: 'set', t: 'Prompts', where: `${DEPOT} › AI`, ic: 'file', w: 'system prompt global instructions jailbreak', go: '#/prompts' },
+  { kind: 'set', t: 'Remind after the chat', where: `${DEPOT} › AI › Prompts`, ic: 'file', w: 'global prompt ignored forgets reminder post history', go: '#/prompts' },
   { kind: 'set', t: 'Reading text', where: `${DEPOT} › Chat`, ic: 'edit', w: 'font size text colour dialogue narration page paper dark dim texture layout bubbles', go: '#/text' },
   { kind: 'set', t: 'Browse characters', where: 'Platform', ic: 'card', w: 'browse gallery carousel swipe loop one at a time big picture poster cards characters home', go: '#/' },
   { kind: 'set', t: 'Grid view, Search and Filters', where: 'Platform › ⋯ (top corner)', ic: 'sliders', w: 'grid view picture cards search filters sort name recent chat recently added tags include exclude leave out hidden', go: '#/lines/all' },

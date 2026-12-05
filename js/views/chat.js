@@ -4229,7 +4229,7 @@ export async function chatView(id, focusId = null) {
       const lastAi = chat.messages[lastAiIndex()];
       const sp = scene ? ix.people[0] : speakerOf(lastAi);
       // Your line is short and in your voice, whatever the characters' reply style is.
-      const built = buildPrompt({ char: sp, chat, conn, settings: { ...S.settings, replyStyle: { length: 'none' } }, persona: me(), group });
+      const built = buildPrompt({ char: sp, chat, conn, settings: { ...S.settings, replyStyle: { length: 'none' }, globalRemind: false }, persona: me(), group });
       const prev = input.value.trim();
       const as = speakAs ? speakerOf({ speaker: speakAs }).name : me().name?.trim() || 'the user';
       const ask = `[Write ${as}'s next message for them: what ${as} says and does next, in first person as ${as}, matching the story so far. One to three short sentences, actions in *asterisks*. Write only the message itself: no name in front, no notes. Do not write anyone else's lines.${prev ? ` Build it from this idea: "${prev}".` : ''}]`;

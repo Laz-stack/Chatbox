@@ -16,6 +16,7 @@ export const DEFAULT_GLOBAL =
 const DEFAULT_SETTINGS = {
   globalPrompt: DEFAULT_GLOBAL,
   globalOn: true,
+  globalRemind: true, // repeat the global prompt after the chat, where models listen most
   activeConnectionId: null,
   autoSummary: true,
   showCounter: true,

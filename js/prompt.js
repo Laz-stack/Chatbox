@@ -248,8 +248,10 @@ export function buildPrompt({ char, chat, conn, settings, persona, upto = null, 
   if (merged.length && merged[0].role === 'assistant') merged.unshift({ role: 'user', content: '(The scene begins.)' });
   if (!merged.length) merged.push({ role: 'user', content: '(The scene begins.)' });
 
-  // Models follow instructions placed after the history best: repeat the reply style there in one line.
+  // Models follow instructions placed after the history best: repeat the global prompt there (so it
+  // doesn't fade in long chats), then the reply style in one line (which wins where they differ).
   const lastTurn = merged[merged.length - 1];
+  if (useGlobal && settings.globalRemind !== false && settings.globalPrompt?.trim() && lastTurn?.role === 'user' && mode !== 'continue') lastTurn.content += `\n\n[Keep following these instructions: ${m(settings.globalPrompt)}]`;
   if (remind.length && lastTurn?.role === 'user') lastTurn.content += `\n\n[Reply style: ${remind.join(', ')}]`;
   const histTokens = merged.reduce((a, x) => a + estimateTokens(x.content), 0);
   return {

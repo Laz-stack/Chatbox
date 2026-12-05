@@ -41,6 +41,7 @@ export function promptsView() {
     <div class="stack" style="margin-top:16px">
       ${area('gPrompt', 'Global prompt', S.settings.globalPrompt, { rows: 6, right: `<span class="counter" id="gCount"></span>${qbtn('Global prompt', 'Use {{char}} for the character\'s name and {{user}} for yours. Saved as you type.')}` })}
       ${toggleRow('tGlobalOn', 'Apply to every chat', 'Characters can opt out on their card', S.settings.globalOn)}
+      ${toggleRow('tGlobalRemind', 'Remind after the chat', 'Repeats it after your latest message, so long chats keep following it. Costs a few extra tokens per reply.', S.settings.globalRemind !== false)}
       <details class="ed-d"><summary><span class="ed-k">How it stacks</span><span class="ed-v">${steps.length} parts</span></summary><div class="ed-b">      <ol class="stack-line">${steps
         .map(
           ([t, s, k], i) =>
@@ -68,6 +69,10 @@ export function promptsView() {
         S.settings.globalOn = v;
         saveSettings();
         root.querySelector('li[data-k="global"]').classList.toggle('off', !v);
+      });
+      bindSwitch(root.querySelector('#tGlobalRemind'), (v) => {
+        S.settings.globalRemind = v;
+        saveSettings();
       });
     },
   };
