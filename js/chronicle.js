@@ -1,16 +1,15 @@
-// Route map, Bonds and Diary.
+// Route map (Chapters) and Bonds.
 // - Route map: the story's key moments ("stations"), each tied to a message.
 // - Bonds: how each character feels about you (trust, affection, tension, 0–100), with why it changed.
 // - Diary: a character's private entry about recent events, in their own voice.
 // Stations and bonds come from one short background AI call after every couple of replies
 // (or "Update the map"); the diary is written on request.
 import { PROVIDERS } from './providers.js';
-import { helperComplete, helperJson } from './helper.js';
+import { helperJson } from './helper.js';
 import { clockOn, advance, hhmm, WEATHER } from './clock.js';
 import { tiesBrief, tiesAsk, applyTies, undoTies } from './ties.js';
 import { advOn, advBrief, advAsk, applyAdv, undoAdv } from './adventure.js';
 import { mapOn, mapBrief, mapAsk, applyMap, undoMap } from './worldmap.js';
-import { extractJson, compileSheet } from './blueprint.js';
 import { chaptersBrief, chaptersAsk, applyChapter, undoChapter, sortChapters } from './chapters.js';
 import { factsBrief, factsAsk, applyFacts, undoFacts } from './memorybook.js';
 import { textOf, named } from './store.js';
@@ -287,44 +286,6 @@ export function markStation(chat, m, title) {
   return st;
 }
 
-// ---------- Diary ----------
-export async function writeDiary({ chat, who, cast, persona, conn, settings, signal }) {
-  const named_ = persona?.name?.trim();
-  const you = named_ || 'you';
-  const last = (chat.diary || []).filter((e) => e.who === who.id).pop();
-  const lastIdx = last ? chat.messages.findIndex((m) => m.id === last.msgId) + 1 : 0;
-  const from = Math.max(lastIdx, chat.messages.length - 30);
-  const end = chat.messages.length;
-  let entry;
-  if (isDemo(conn)) entry = demoDiary(who, you);
-  else {
-    const b = chat.bonds?.[who.id];
-    const brief = {
-      you_are: who.name,
-      who_you_are: named(compileSheet(who), who, you, persona).slice(0, 2500),
-      story_so_far: chat.summary?.text || '',
-      how_you_feel_about: b ? { [you]: pick(b) } : {},
-      your_last_entry: last ? last.text.slice(0, 900) : '',
-      recent_events: transcript(chat, from, end, cast, persona),
-    };
-    const system =
-      `You write a private diary entry in the voice of ${who.name}, a character in an ongoing roleplay story. Reply with ONE JSON object and nothing else. Every character is an adult.` +
-      (settings?.mature ? '' : ' Keep it free of explicit sexual content.');
-    const ask =
-      `Return {"title":"...","text":"..."}. text: first person, as ${who.name}, 90 to 180 words about the recent events from their point of view: what they noticed, what they felt, what they did not say out loud, and what they hope or fear next. ` +
-      `Use their own voice and vocabulary. ${named_ ? `Call the user ${you}.` : 'Refer to the user as "you", as if writing to them.'} Plain paragraphs separated by a blank line: no asterisks, no quotation-style dialogue, no date line. Do not repeat the last entry. title: 2 to 4 words naming the moment, for example "The rain".`;
-    const text = await helperComplete(conn, 'diary', { system, messages: [{ role: 'user', content: JSON.stringify(brief) + '\n\n' + ask }], stream: false, maxTokens: 2000, temperature: 0.9, signal });
-    if (!String(text || '').includes('{')) throw new Error(String(text || '').trim() ? 'The model answered without writing the entry (it may have declined). Try again, or pick another Helper model.' : 'The diary came back empty. Try again.');
-    const j = extractJson(text);
-    const body = str(j.text || j.entry || Object.values(j).find((v) => typeof v === 'string' && v.length > 80));
-    entry = { title: str(j.title).replace(/^["“]|["”]$/g, '').slice(0, 50), text: body.replace(/\*/g, '').slice(0, 2400) };
-    if (!entry.text) throw new Error('The diary came back empty. Try again.');
-  }
-  const e = { id: uid(), who: who.id, title: entry.title || 'Untitled', text: entry.text, msgId: chat.messages[end - 1]?.id || null, at: Date.now(), demo: !!entry.demo };
-  (chat.diary ||= []).push(e);
-  return e;
-}
-
 // ---------- Demo mode (no API key) ----------
 function demoRead(chat, a, b, cast) {
   const lastAi = [...chat.messages.slice(a, b).entries()].reverse().find(([, m]) => m.role === 'assistant');
@@ -339,12 +300,5 @@ function demoRead(chat, a, b, cast) {
     ...(advOn(chat) && !(chat.quests || []).length ? { main: chat.main?.title ? { step: 'Getting to know each other', state: 'open' } : {}, quests: [{ title: 'Find out what’s wrong', state: 'open', note: 'Something is bothering them.' }], items: [{ name: 'Old key', change: 1, note: 'found under the counter' }] } : {}),
     ...(cast.length > 1 ? { ties: [{ from: cast[0].name, to: cast[1].name, warmth: (chat.ties?.[cast[0].id + '>' + cast[1].id]?.warmth ?? 20) + 5, word: 'friend', why: 'shared a laugh' }, { from: cast[1].name, to: cast[0].name, warmth: (chat.ties?.[cast[1].id + '>' + cast[0].id]?.warmth ?? -10) - 3, word: 'wary', why: 'not sure about her yet' }] } : {}),
     bonds: [{ who: p.name, trust: (prev?.trust ?? 30) + 4, affection: (prev?.affection ?? 20) + 2, tension: Math.max(0, (prev?.tension ?? 15) - 1), view: `${p.name} is getting used to having you around.`, why: 'you kept the conversation going' }],
-  };
-}
-function demoDiary(who, you) {
-  return {
-    title: 'A quiet day',
-    text: `Nothing dramatic happened today, and somehow that is what I keep thinking about. ${you[0].toUpperCase() + you.slice(1)} stayed longer than I expected. I talked more than I meant to.\n\nI am not sure what this is yet. I would like to find out.\n\n(Demo entry. Add your API key in Settings for real ones.)`,
-    demo: true,
   };
 }

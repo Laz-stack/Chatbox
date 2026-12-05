@@ -16,13 +16,12 @@ const replyRoom = (conn) => {
 };
 import { shouldSummarize, summarize } from '../memory.js';
 import { chronicle, chronicleDue, trackingOn, changeText, markStation, undoReply, BOND_KEYS } from '../chronicle.js';
-import { sortChapters, chapterSpans, chapterAt, addChapter, renameChapter, removeChapter, chapterHeadings, recapDue, writeRecap, recapFacts, recapMeta, recapFresh } from '../chapters.js';
+import { sortChapters, chapterAt, addChapter, renameChapter, removeChapter, chapterHeadings, recapDue, writeRecap, recapFacts, recapMeta, recapFresh } from '../chapters.js';
 import { clockOn, chipText, longText, partOfDay, clockSheet } from '../clock.js';
 import { readTime } from '../storytime.js';
 import { advOn, diceOn, movesOn, mainOpen, questLineHTML, nextMainQuest, takeMainOffer, roll, RESULT, suggestMoves, advRowText } from '../adventure.js';
 import { openTwistSheet, drawTwists, twistNote, optsOf, autoDue, markTwist, twistOfferHTML } from '../twist.js';
 import { hereOf, untravel } from '../worldmap.js';
-import { GAMES, detectGame, openGame, openGamePicker, gameNote } from '../minigames.js';
 import { splitWalls, splitPieces } from '../readable.js';
 import { openBook, closeBook } from '../bookview.js';
 import { openCardPage, cardPageOf } from '../cardpage.js';
@@ -105,7 +104,6 @@ class StreamRenderer {
 }
 
 // While you were away: a gap this long counts as being away; how it reads ("14 hours", "2 days").
-const AWAY_MS = 6 * 3600e3;
 const awaySpan = (ms) => {
   const h = Math.round(ms / 3600e3);
   if (h < 24) return `${Math.max(1, h)} hour${h === 1 ? '' : 's'}`;
@@ -737,7 +735,7 @@ export async function chatView(id, focusId = null) {
       const guess = plain(named(textOf(m), speakerOf(m), 'you', me())).replace(/["“”*`]/g, '').split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
       openSheet({
         label: 'Bookmark',
-        html: `<h2 class="sheet-title">Bookmark this moment</h2><form id="bmF"><input class="mk-in" id="bmIn" maxlength="60" value="${esc(guess)}" aria-label="Bookmark name" autocomplete="off"><p class="fhint">A save point: jump back to it from ⋯ › Find › Bookmarks${ix ? '' : ', or start a new chat from there'}.</p><div class="sheet-actions"><button type="submit" class="btn-primary press"><span>Bookmark</span></button></div></form>`,
+        html: `<h2 class="sheet-title">Bookmark this moment</h2><form id="bmF"><input class="mk-in" id="bmIn" maxlength="60" value="${esc(guess)}" aria-label="Bookmark name" autocomplete="off"><p class="fhint">A save point: jump back to it from ⋯ › Find${ix ? '' : ', or start a new chat from there'}.</p><div class="sheet-actions"><button type="submit" class="btn-primary press"><span>Bookmark</span></button></div></form>`,
         onMount(s, close) {
           const inp = s.querySelector('#bmIn');
           setTimeout(() => (inp.focus(), inp.select()), 80);
@@ -786,7 +784,7 @@ export async function chatView(id, focusId = null) {
       clearToasts();
       openSheet({
         label: 'Bookmarks',
-        html: `<h2 class="sheet-title">Bookmarks</h2><p class="sheet-p">${list.length ? `Save points in this chat: jump back${ix ? '' : ', or start a new chat from there'}.` : 'No bookmarks yet. Long-press a message and choose Bookmark to save a moment you want to come back to.'}</p>${list.length ? `<ol class="bm-rail" id="bmRail" style="--c:${line}">${rows()}</ol>` : ''}`,
+        html: `<h2 class="sheet-title">Bookmarks</h2><p class="sheet-p">${list.length ? `Save points in this chat: jump back${ix ? '' : ', or start a new chat from there'}.` : 'No bookmarks yet. Long-press a message and choose Save › Bookmark to keep a moment you want to come back to.'}</p>${list.length ? `<ol class="bm-rail" id="bmRail" style="--c:${line}">${rows()}</ol>` : ''}`,
         onMount(s, close) {
           s.addEventListener('click', async (e) => {
             const h = e.target.closest('[data-bm]');
@@ -909,13 +907,6 @@ export async function chatView(id, focusId = null) {
     }
     const writeChip = () => `<button type="button" class="press" data-chip="write">${icon('edit', 16)}Write for me</button>`;
     const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>`;
-    // A mini-game that fits the last reply (cards, dice, a lock, a riddle, a chase, a target), found by plain word matching.
-    const gamesOn = () => S.settings.games !== 'off';
-    const gameChip = () => {
-      const last = chat.messages[chat.messages.length - 1];
-      const k = gamesOn() && last?.role === 'assistant' && !last.first ? detectGame(textOf(last)) : null;
-      return k ? `<button type="button" class="press chip-game" data-chip="game" data-g="${k}">${icon('dice', 16)}Play ${esc(GAMES[k].title)}</button>` : '';
-    };
     function renderChips() {
       setOffer();
       // While a reply is being written the chips stay in place, disabled, so nothing jumps.
@@ -926,7 +917,7 @@ export async function chatView(id, focusId = null) {
       if (scene) {
         if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time' || last.dir === 'twist' || last.dir === 'game')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
         // After a reply, the reply's own actions come first; the steering choices follow the separator.
-        if (last?.role === 'assistant' && !last.first) h += gameChip() + `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
+        if (last?.role === 'assistant' && !last.first) h += `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
         h += Object.entries(STEER).map(([k, s]) => `<button type="button" class="press" data-steer="${k}">${icon(s.icon, 16)}${s.label}</button>`).join('');
         chips.innerHTML = h;
         chips.scrollLeft = 0;
@@ -935,7 +926,7 @@ export async function chatView(id, focusId = null) {
       }
       if (last?.role === 'assistant' && last.first) h = writeChip();
       if (last?.role === 'assistant' && !last.first) {
-        h = gameChip() + `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>` + writeChip() + twistChip();
+        h = `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>` + writeChip() + twistChip();
         if (ix) h += `<button type="button" class="press" data-chip="reply">${icon('chev', 16)}${!isMode(chat.next) ? esc(speakerOf({ speaker: chat.next }).name) + ' speaks' : 'Next line'}</button>`;
       }
       else if (last?.role === 'user') h = `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get a reply</button>`;
@@ -1812,34 +1803,6 @@ export async function chatView(id, focusId = null) {
     function openTwist() {
       if (busy) return;
       openTwistSheet({ chat, cast: ix ? ix.people : castOf(ch), persona: me(), conn: connectionFor(ch), save: () => saveChat(chat, false), onAccept: (t) => acceptTwist(t) });
-    }
-    // Mini-games: the result comes back as one line in the story, and the character carries on from it.
-    function gameCtx() {
-      const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && !m.dir);
-      const who = ix ? speakerOf(last) : ch;
-      const scene = chat.messages.filter((m) => !m.dir && !m.error).slice(-6).map((m) => `${m.role === 'user' ? me().name?.trim() || 'You' : speakerOf(m).name}: ${named(textOf(m), speakerOf(m), 'you', me()).slice(0, 500)}`).join('\n');
-      return { ch: who, name: who?.name || 'them', chat, conn: connectionFor(ch), danger: optsOf(chat).danger, scene, onResult: acceptGame };
-    }
-    function playGame(kind) {
-      if (busy) return;
-      if (kind) openGame({ ...gameCtx(), kind });
-      else openGamePicker(gameCtx());
-    }
-    let gameLock = false;
-    async function acceptGame(r) {
-      if (gameLock || destroyed) return;
-      if (busy) return toast('Wait for the reply to finish, then try again.');
-      gameLock = true;
-      const m = { id: uid(), role: 'user', dir: 'game', game: { kind: r.kind, title: r.title, outcome: r.outcome, line: r.line }, alts: [gameNote(r)], alt: 0, at: Date.now() };
-      chat.messages.push(m);
-      log.querySelector('.empty')?.remove();
-      log.querySelector('.err')?.remove();
-      log.querySelectorAll('.msg-tools').forEach((x) => x.remove());
-      log.insertAdjacentHTML('beforeend', msgHTML(m, chat.messages.length - 1, true));
-      toBottom(true);
-      await save();
-      gameLock = false;
-      generate('reply');
     }
     let twistLock = false;
     async function acceptTwist(t) {
@@ -3118,7 +3081,7 @@ export async function chatView(id, focusId = null) {
           ch.castAsked = true;
           const names = found.map((p) => p.name);
           const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
-          const yes = await confirmSheet({ title: `${names.length} people in this card`, body: `${esc(list)} are all in <b>${esc(ch.name)}</b>. Play them as a cast? Each gets their own colour and name tag, their own Bonds and Diary, and a Who’s who card. Your chat stays as it is.`, ok: 'Set up the cast', cancel: 'Keep as one character' });
+          const yes = await confirmSheet({ title: `${names.length} people in this card`, body: `${esc(list)} are all in <b>${esc(ch.name)}</b>. Play them as a cast? Each gets their own colour and name tag, their own Bonds, and a Who’s who card. Your chat stays as it is.`, ok: 'Set up the cast', cancel: 'Keep as one character' });
           if (yes) {
             ch.narrator = true;
             ch.callAs = '';
@@ -3150,34 +3113,6 @@ export async function chatView(id, focusId = null) {
       log.scrollTop = y;
     };
     addEventListener('chatbox-names', onNames);
-
-    // While you were away: after a long gap, the character sometimes leaves you a message first.
-    // Checked once per absence; about three times in five it happens.
-    async function maybeAway() {
-      if (S.settings.awayNotes === false || busy || destroyed || input.value.trim() || !connectionFor(ch)) return;
-      const last = chat.messages[chat.messages.length - 1];
-      if (!last || chat.messages.length < 2 || last.error || chat.messages.slice(-2).some((x) => x.dir === 'away')) return;
-      const lastAt = last.at || chat.updatedAt || 0;
-      // No real time on the last message (an imported or restored chat): not an absence ("2969 weeks").
-      if (lastAt < Date.UTC(2024, 0, 1) || lastAt > Date.now() + 60e3) return;
-      const gone = Date.now() - lastAt;
-      if (gone < AWAY_MS || (chat.awayAt || 0) > lastAt) return;
-      chat.awayAt = Date.now();
-      if (Math.random() > 0.6) return saveChat(chat, false);
-      const you = me().name?.trim() || 'the user';
-      const span = awaySpan(gone);
-      const note = scene
-        ? `${you} has been away for ${span} and has just come back. Write a short scene of what the characters did meanwhile, ending with one of them leaving ${you} a short message. Time has passed: do not carry on the earlier moment as if no time had gone by.`
-        : `${you} has been away for ${span} and has just come back. Send ${you} a short message now that they're back: one to three sentences, in character, about what you did meanwhile or how the wait felt. Time has passed: do not carry on the earlier moment as if no time had gone by.`;
-      const m = { id: uid(), role: 'user', dir: 'away', away: { ms: gone }, alts: [note], alt: 0, at: Date.now() };
-      chat.messages.push(m);
-      log.querySelector('.empty')?.remove();
-      log.querySelectorAll('.msg-tools').forEach((x) => x.remove());
-      log.insertAdjacentHTML('beforeend', msgHTML(m, chat.messages.length - 1, true));
-      toBottom(true);
-      await saveChat(chat, false);
-      generate('reply');
-    }
 
     // Speak as: your next line is written for one of the cast instead of yourself.
     let speakAs = null;
@@ -3272,16 +3207,13 @@ export async function chatView(id, focusId = null) {
           ...(ttsSupported ? [{ icon: 'speaker', label: 'Read aloud', on: () => (m.role === 'assistant' ? speakReply(m) : speak(textOf(m))) }] : []),
           { icon: 'talk', label: trOf(m) ? (m.trOn ? 'Translated…' : 'Translation…') : 'Translate…', on: () => translateMenu(el, m, i) },
           ...(m.role === 'assistant' ? [{ icon: 'book', label: 'Read as book', on: () => readBook(i) }] : []),
-          // One "Star…" row: it opens the two ways to star when the reply has lines to pick from.
-          lines.length
-            ? { icon: 'star', label: m.star || m.quotes?.length ? 'Starred…' : 'Star…', on: () => starMenu(el, m, i, lines) }
-            : { icon: 'star', label: m.star ? 'Remove star' : 'Star to Logbook', on: () => toggleStar(m, i) },
-          { icon: 'file', label: 'Pin to notes', on: () => pin(m) },
+          // One "Save…" row: star it to the Logbook, bookmark it, or pin it to the notes the AI keeps.
+          { icon: 'star', label: m.star || m.quotes?.length || markOf(m) ? 'Saved…' : 'Save…', on: () => saveMenu(el, m, i, lines) },
           { group: 'Story' },
           ...(m.role === 'assistant' ? [{ icon: 'refresh', label: 'Rewrite…', on: () => rewriteSheet(i) }] : []),
           ...(m.role === 'assistant' && m.alts.length > 1 && !m.first ? [{ icon: 'layers', label: `Compare versions (${m.alts.length})`, on: () => compareSheet(i) }] : []),
           ...(m.role === 'assistant' ? [{ icon: 'image', label: 'Picture this', on: () => pictureSheet(m) }] : []),
-          { icon: 'route', label: 'Mark, chapter or bookmark…', on: () => markMenu(el, m, i) },
+          { icon: 'route', label: 'Station or chapter…', on: () => markMenu(el, m, i) },
           ...(ix ? [] : [{ icon: 'branch', label: 'Branch from here', on: () => branch(i) }]),
           '-',
           { icon: 'trash', label: 'Delete', danger: true, on: () => remove(i) },
@@ -3735,15 +3667,19 @@ export async function chatView(id, focusId = null) {
       if (t && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(), e.stopPropagation(), openWho(t);
     });
 
-    // The second step of "Star…" and "Mark, chapter or bookmark…": a short menu on the same reply.
+    // The second step of "Save…" and "Station or chapter…": a short menu on the same reply.
     function subMenu(el, items) {
       el.classList.add('lifted');
       openMenu(el.querySelector('.bubble'), items, { onClose: () => el.classList.remove('lifted'), spotlight: el.querySelector('.bubble') });
     }
-    function starMenu(el, m, i, lines) {
+    function saveMenu(el, m, i, lines) {
       subMenu(el, [
-        { icon: 'star', label: m.quotes?.length ? `Star a line (${m.quotes.length} starred)` : 'Star a line', on: () => starLineSheet(m, i, lines) },
-        { icon: 'star', label: m.star ? 'Remove star from reply' : 'Star whole reply', on: () => toggleStar(m, i) },
+        { group: 'To your Logbook' },
+        ...(lines.length ? [{ icon: 'star', label: m.quotes?.length ? `Star a line (${m.quotes.length} starred)` : 'Star a line', on: () => starLineSheet(m, i, lines) }] : []),
+        { icon: 'star', label: m.star ? 'Remove the star' : lines.length ? 'Star the whole reply' : 'Star it', on: () => toggleStar(m, i) },
+        { group: 'In this chat' },
+        markOf(m) ? { icon: 'bookmark', label: 'Remove bookmark', on: () => unbookmark(i) } : { icon: 'bookmark', label: 'Bookmark…', on: () => bookmarkSheet(i) },
+        { icon: 'file', label: 'Pin to notes', on: () => pin(m) },
       ]);
     }
     function markMenu(el, m, i) {
@@ -3751,7 +3687,6 @@ export async function chatView(id, focusId = null) {
       subMenu(el, [
         { icon: 'route', label: onMap ? 'Its station in Chapters' : 'Mark as a station', on: () => (onMap ? (location.hash = `#/route/${encodeURIComponent(chat.id)}`) : markSheet(m)) },
         ...((chat.chapters || []).some((c) => c.msgId === m.id) ? [] : [{ icon: 'book', label: 'Start a chapter here', on: () => chapterNameSheet({ m }) }]),
-        markOf(m) ? { icon: 'bookmark', label: 'Remove bookmark', on: () => unbookmark(i) } : { icon: 'bookmark', label: 'Bookmark…', on: () => bookmarkSheet(i) },
       ]);
     }
     function editMessage(i) {
@@ -4003,25 +3938,33 @@ export async function chatView(id, focusId = null) {
     const voiceRow = () => ({
       icon: 'speaker',
       label: 'Voice',
-      sub: sttSupported ? 'Hands-free mode and voices' : 'Who reads which lines',
+      sub: sttSupported ? 'Hands-free, reading aloud and voices' : 'Reading aloud and voices',
       nav: () => [
-        [backRow(), ...(sttSupported ? [{ icon: 'mic', label: 'Voice mode (hands-free)', sub: 'Talk, and hear the replies', on: () => vmStart() }] : []), ...(ix ? ix.people.map((p) => ({ icon: 'speaker', label: `${p.name}’s voice`, on: () => voiceSheet(p, { onSave: async (v) => ((p.voice = v), await saveCharacter(p)) }) })) : [{ icon: 'speaker', label: ch.narrator ? 'Narrator’s voice' : `${ch.name}’s voice`, on: () => voiceSheet(ch, { onSave: async (v) => ((ch.voice = v), await saveCharacter(ch)) }) }])],
+        [backRow(), ...(sttSupported ? [{ icon: 'mic', label: 'Voice mode (hands-free)', sub: 'Talk, and hear the replies', on: () => vmStart() }] : []), { icon: 'speaker', label: 'Read replies aloud', sub: 'Every new reply, in every chat', toggle: !!S.settings.readAloud, on: async () => { S.settings.readAloud = !S.settings.readAloud; await saveSettings(); toast(S.settings.readAloud ? 'New replies will be read aloud' : 'Replies won’t be read aloud'); } }, ...(ix ? ix.people.map((p) => ({ icon: 'speaker', label: `${p.name}’s voice`, on: () => voiceSheet(p, { onSave: async (v) => ((p.voice = v), await saveCharacter(p)) }) })) : [{ icon: 'speaker', label: ch.narrator ? 'Narrator’s voice' : `${ch.name}’s voice`, on: () => voiceSheet(ch, { onSave: async (v) => ((ch.voice = v), await saveCharacter(ch)) }) }])],
         { title: 'Voice' },
       ],
     });
+    // Bonds: how each of them feels about you (and, in a cast, about each other).
     const peopleRow = () => {
       const cast = ix ? ix.people : castOf(ch);
-      const diaryOf = (p) => async () => {
-        S.settings.diaryWho = { ...(S.settings.diaryWho || {}), [chat.id]: p.id };
-        await saveSettings();
-        location.hash = `#/diary/${encodeURIComponent(chat.id)}`;
-      };
-      const bonds = { icon: 'heart', label: 'Bonds', sub: cast.length > 1 ? 'How they feel about you, and about each other' : 'How they feel about you', on: () => (location.hash = `#/bonds/${encodeURIComponent(chat.id)}`) };
+      return { icon: 'heart', label: 'Bonds', sub: cast.length > 1 ? 'How they feel about you, and about each other' : 'How they feel about you', on: () => (location.hash = `#/bonds/${encodeURIComponent(chat.id)}`) };
+    };
+    // Where & when: the World map (the place you're in) and Story time (the day and hour), together.
+    const whereWhenRow = () => {
+      const here = hereOf(chat)?.name;
+      const when = clockOn(chat) ? longText(chat.clock) : '';
       return {
-        icon: 'user',
-        label: 'People',
-        sub: 'Bonds and diaries',
-        nav: () => [[backRow(), bonds, ...cast.map((p) => ({ icon: 'edit', label: `${p.name}’s diary`, on: diaryOf(p) }))], { title: 'People' }],
+        icon: 'mappin',
+        label: 'Where & when',
+        sub: [here, when].filter(Boolean).join(' · ') || 'The places in this story, and the time',
+        nav: () => [
+          [
+            backRow(),
+            { icon: 'mappin', label: here ? `World map: ${here}` : 'World map', sub: 'The places in this story', on: () => (location.hash = `#/map/${encodeURIComponent(chat.id)}`) },
+            { icon: 'clock', label: when ? `Story time: ${when}` : 'Story time', sub: 'The day, the hour and the weather', on: openClock },
+          ],
+          { title: 'Where & when' },
+        ],
       };
     };
     // The ⋯ menu (Station board): a sheet from the bottom with the most-used actions as big buttons,
@@ -4044,10 +3987,8 @@ export async function chatView(id, focusId = null) {
         '#Story',
         { icon: 'book', label: 'Chapters', sub: 'Each chapter and its stations', on: chaptersPage },
         peopleRow(),
-        { icon: 'mappin', label: hereOf(chat) ? `World map: ${hereOf(chat).name}` : 'World map', sub: 'The places in this story', on: () => (location.hash = `#/map/${encodeURIComponent(chat.id)}`) },
+        whereWhenRow(),
         { icon: 'dice', label: advOn(chat) ? 'Quests and items' : 'Adventure mode', on: () => (location.hash = `#/adventure/${encodeURIComponent(chat.id)}`) },
-        { icon: 'clock', label: clockOn(chat) ? `Story time: ${longText(chat.clock)}` : 'Story time', on: openClock },
-        { icon: 'dice', label: 'Mini-games', sub: 'Cards, dice, a lock, a riddle, a chase, a target', on: () => playGame() },
         '#Memory',
         { icon: 'spark', label: 'Memory and notes', on: () => (location.hash = `#/memory/${encodeURIComponent(chat.id)}`) },
         { icon: 'layers', label: scenesOf(chat).length ? `Scenes (${scenesOf(chat).length})` : 'Scenes', on: () => scenesSheet(chat, { title: ch.name }) },
@@ -4502,7 +4443,6 @@ export async function chatView(id, focusId = null) {
       if (!b || busy) return;
       if (b.dataset.chip === 'write') return writeForMe();
       if (b.dataset.chip === 'twist') return openTwist();
-      if (b.dataset.chip === 'game') return playGame(b.dataset.g);
       if (b.dataset.chip === 'watch') return watchSheet();
       generate(b.dataset.chip);
     };
@@ -4774,7 +4714,6 @@ export async function chatView(id, focusId = null) {
       if (!matchMedia('(pointer: coarse)').matches) input.focus({ preventScroll: true });
       if (sessionStorage.getItem('recapNow') === chat.id) sessionStorage.removeItem('recapNow'), showRecap(true);
       else if (recapDue(chat, S.settings) && connectionFor(ch)) showRecap(false);
-      setTimeout(() => maybeAway(), 700);
     }
     soundNow();
     // Arrival: the line colour draws under the header once as the chat opens.

@@ -178,8 +178,8 @@ export function bindCast(root, d, { onChange } = {}) {
       .join('');
     $('#ceHint').textContent = !cast.length
       ? soloName(d)
-        ? `${soloName(d)} is the only character. Add someone else from the card and ${soloName(d)} stays in the cast too, each with their own colour, Bonds and Diary.`
-        : 'Add the people this card plays to give each their own colour, Bonds and Diary.'
+        ? `${soloName(d)} is the only character. Add someone else from the card and ${soloName(d)} stays in the cast too, each with their own colour and Bonds.`
+        : 'Add the people this card plays to give each their own colour and Bonds.'
       : cast.length === 1
         ? 'Add one more person to make this card a cast.'
         : 'Tap someone to change their name, colour or what they’re like.';
