@@ -2,9 +2,9 @@
 import { S, castOf, getChat, saveChat, saveSettings, character, interchange, isInterchangeId, connectionFor, personaFor, branchChat } from '../store.js';
 import { KINDS, BOND_KEYS, chronicle, writeDiary, changeText, unread, trackingOn, sortRoute, readLine } from '../chronicle.js';
 import { esc, inkOn, agoLong as ago } from '../util.js';
-import { topbar, icon, avatarBullet, primary, toggleRow, bindSwitch, toast, confirmSheet } from '../ui.js';
+import { topbar, icon, avatarBullet, primary, toggleRow, bindSwitch, toast, confirmSheet, openSheet } from '../ui.js';
 import { tiesPanel } from './ties.js';
-import { chapterAt, sortChapters } from '../chapters.js';
+import { chapterAt, sortChapters, chapterSpans, addChapter, renameChapter, removeChapter } from '../chapters.js';
 
 const CREAM = '#ECECEC';
 
@@ -24,7 +24,7 @@ const tag = (p, s = 22) => `<span class="cr-tag" style="--c:${colorOf(p)};--ink:
 const msgNo = (chat, msgId) => chat.messages.findIndex((m) => m.id === msgId) + 1;
 const failText = (e) => (e?.name === 'AbortError' ? '' : e?.message || 'Something went wrong.');
 
-// ================= Route map =================
+// ================= Chapters (the route map, chapter by chapter) =================
 export async function routeView(id) {
   const c = await load(id);
   if (!c) return null;
@@ -48,33 +48,49 @@ export async function routeView(id) {
       <button type="button" class="rt-hit press" data-st="${esc(s.id)}" aria-expanded="${isOpen}" aria-label="${esc(s.title)}"><span class="rt-dot" aria-hidden="true"></span>
         <b>${esc(s.title)}</b>${s.line && !isOpen ? `<span class="rt-line">${esc(s.line)}</span>` : ''}<small>${s.day ? `Day ${s.day} · ` : ''}${esc(KINDS[s.kind] || 'Station')} · message ${n}${m && n === chat.messages.length ? ' · latest' : ''}</small></button>${card}</li>`;
   };
-  // Chapters head their stations as bigger interchange rings on the same line.
-  const withChapters = () => {
-    sortChapters(chat);
-    let cur;
-    return chat.route
-      .map((s) => {
-        const c = chapterAt(chat, chat.messages.findIndex((m) => m.id === s.msgId));
-        const head = c && c !== cur ? `<li class="rt-ch"><span class="rt-ring" aria-hidden="true"></span><b>${esc(c.title)}</b><small>Chapter ${chat.chapters.indexOf(c) + 1}</small></li>` : '';
-        cur = c;
-        return head + stHTML(s);
-      })
-      .join('');
+  // One list, chapter by chapter: each chapter is a big interchange ring, its stations follow.
+  // Tap a chapter to jump there, rename or remove it.
+  const chHTML = (c, n, from, to, here) => {
+    const isOpen = open === 'ch:' + c.id;
+    const meta = `Chapter ${n} · messages ${from}–${to}${here ? ' · you are here' : ''}`;
+    return `<li class="rt-ch${isOpen ? ' open' : ''}${here ? ' here' : ''}"><span class="rt-ring" aria-hidden="true"></span>
+      <button type="button" class="rt-chb press" data-chap="${esc(c.id)}" aria-expanded="${isOpen}"${here ? ' aria-current="step"' : ''}><small class="rt-no">${esc(meta)}</small><b>${esc(c.title)}</b></button>
+      ${isOpen ? `<div class="rt-card"><div class="rt-acts" style="margin-top:0"><a class="rt-pill press" href="#/chat/${encodeURIComponent(chat.id)}/m/${encodeURIComponent(c.msgId)}">${icon('chev', 15)}Jump there</a><button type="button" class="rt-pill press" data-rename="${esc(c.id)}">${icon('edit', 15)}Rename</button></div><button type="button" class="rt-rm press" data-unchap="${esc(c.id)}">Remove chapter</button></div>` : ''}</li>`;
+  };
+  const listBody = () => {
+    const spans = chapterSpans(chat);
+    const at = (s) => chat.messages.findIndex((m) => m.id === s.msgId) + 1;
+    const cur = chapterAt(chat, chat.messages.length - 1);
+    const before = spans.length ? chat.route.filter((s) => at(s) < spans[0].from) : chat.route;
+    let out = before.map(stHTML).join('');
+    for (const { c, n, from, to } of spans) {
+      const sts = chat.route.filter((s) => at(s) >= from && at(s) <= to);
+      out += chHTML(c, n, from, to, c === cur) + (sts.length ? sts.map(stHTML).join('') : `<li class="rt-none">No stations in this chapter yet</li>`);
+    }
+    return out;
   };
   const listHTML = () =>
-    chat.route.length
-      ? `<ol class="rt" style="--c:${rail}">${withChapters()}</ol>`
-      : `<ol class="rt empty" style="--c:${rail}"><li class="rt-st start"><span class="rt-hit"><span class="rt-dot" aria-hidden="true"></span><b>Start</b><span class="rt-line">Stations appear as the story turns: a first meeting, a secret, a fight, a new place.</span></span></li></ol>`;
+    chat.route.length || chat.chapters?.length
+      ? `<ol class="rt" style="--c:${rail}">${listBody()}</ol>`
+      : `<ol class="rt empty" style="--c:${rail}"><li class="rt-st start"><span class="rt-hit"><span class="rt-dot" aria-hidden="true"></span><b>Start</b><span class="rt-line">Chapters and their stations appear as the story turns: a first meeting, a secret, a fight, a new place.</span></span></li></ol>`;
+  const lastMsg = () => chat.messages[chat.messages.length - 1];
+  const toolsHTML = () => {
+    const spans = chapterSpans(chat);
+    const last = lastMsg();
+    const canStart = last && !spans.some((x) => x.c.msgId === last.id);
+    return `${chat.messages.filter((m) => !m.dir).length >= 2 ? `<button type="button" class="ch-start press" id="rtRecap">${icon('restart', 16)}Recap of the story so far</button>` : ''}${canStart ? `<button type="button" class="ch-start press" id="rtStart">${icon('plus', 16)}Start chapter ${spans.length + (spans.length || chat.messages.length === 1 ? 1 : 2)} at the latest message</button>` : ''}`;
+  };
   const btnText = () => (!chat.route.some((s) => s.auto) && !chat.chron?.whole && chat.messages.length > 2 ? 'Read the story so far' : unread(chat) > 0 ? 'Update the map' : 'Map is up to date');
   const sub = () => `${esc(c.title)}${chat.chapters?.length ? ` · ${chat.chapters.length} chapter${chat.chapters.length === 1 ? '' : 's'}` : ''} · ${chat.route.length} station${chat.route.length === 1 ? '' : 's'}`;
 
   const html = `<div class="screen no-tab cr-screen">
     ${topbar({ back: `#/chat/${encodeURIComponent(chat.id)}` })}
-    <h1 class="t2 cr-t2"><span>Route map</span><span class="sub" id="rtSub">${sub()}</span></h1>
+    <h1 class="t2 cr-t2"><span>Chapters</span><span class="sub" id="rtSub">${sub()}</span></h1>
     <p class="cr-read" id="rtRead">${esc(readLine(chat, S.settings, ago))}</p>
     <div id="rtList">${listHTML()}</div>
-    <div class="cr-foot">${toggleRow('tChron', 'Track the story', 'Every couple of replies, a short extra AI call updates the map and Bonds.', trackingOn(S.settings))}
-      <p class="fhint">Long-press a message in the chat to mark it on the map yourself.</p></div>
+    <div id="rtTools">${toolsHTML()}</div>
+    <div class="cr-foot">${toggleRow('tChron', 'Track the story', 'Every couple of replies, a short extra AI call adds stations and chapters, and updates Bonds.', trackingOn(S.settings))}
+      <p class="fhint">Long-press a message in the chat to mark a station yourself.</p></div>
     <div class="sticky-cta">${primary(btnText(), { id: 'rtGo', attrs: unread(chat) > 0 || btnText() === 'Read the story so far' ? '' : 'disabled' })}</div>
   </div>`;
 
@@ -86,6 +102,7 @@ export async function routeView(id) {
       const redraw = () => {
         $('#rtList').innerHTML = listHTML();
         $('#rtSub').innerHTML = sub();
+        $('#rtTools').innerHTML = toolsHTML();
         $('#rtRead').textContent = readLine(chat, S.settings, ago);
         const go = $('#rtGo');
         go.querySelector('span').textContent = btnText();
@@ -95,7 +112,57 @@ export async function routeView(id) {
         S.settings.chronicle = on;
         await saveSettings();
       });
+      $('#rtTools').addEventListener('click', (e) => {
+        if (e.target.closest('#rtRecap')) {
+          sessionStorage.setItem('recapNow', chat.id);
+          location.hash = `#/chat/${encodeURIComponent(chat.id)}`;
+        } else if (e.target.closest('#rtStart')) nameSheet({ m: lastMsg() });
+      });
+      // Name a new chapter (starting at message m) or rename one.
+      const nameSheet = ({ c = null, m = null }) =>
+        openSheet({
+          label: c ? 'Rename chapter' : 'Start a chapter',
+          html: `<h2 class="sheet-title">${c ? `Rename chapter ${chat.chapters.indexOf(c) + 1}` : 'Start a chapter at the latest message'}</h2><form id="chF"><input class="mk-in" id="chIn" maxlength="60" value="${esc(c?.title || '')}" placeholder="e.g. The Night Market" aria-label="Chapter title" autocomplete="off"><p class="fhint">A short title, like a book chapter.</p><div class="sheet-actions"><button type="submit" class="btn-primary press"><span>${c ? 'Rename' : 'Start chapter'}</span></button></div></form>`,
+          onMount(s, close) {
+            const inp = s.querySelector('#chIn');
+            setTimeout(() => (inp.focus(), inp.select()), 80);
+            s.querySelector('#chF').addEventListener('submit', async (e) => {
+              e.preventDefault();
+              const t = inp.value.trim();
+              if (!t) return inp.focus();
+              let made = null;
+              if (c) renameChapter(chat, c.id, t);
+              else {
+                if (!(chat.chapters || []).length && chat.messages[0] && chat.messages[0].id !== m.id) addChapter(chat, chat.messages[0].id, 'The Beginning');
+                made = addChapter(chat, m.id, t);
+              }
+              close();
+              open = null;
+              await saveChat(chat, false);
+              redraw();
+              if (made) toast(`Chapter ${chat.chapters.indexOf(made) + 1} starts at the latest message`);
+            });
+          },
+        });
       $('#rtList').addEventListener('click', async (e) => {
+        const chb = e.target.closest('[data-chap]');
+        if (chb) {
+          open = open === 'ch:' + chb.dataset.chap ? null : 'ch:' + chb.dataset.chap;
+          redraw();
+          return;
+        }
+        const rn = e.target.closest('[data-rename]');
+        if (rn) return nameSheet({ c: chat.chapters.find((x) => x.id === rn.dataset.rename) });
+        const un = e.target.closest('[data-unchap]');
+        if (un) {
+          const gone = chat.chapters.find((x) => x.id === un.dataset.unchap);
+          removeChapter(chat, gone.id);
+          open = null;
+          await saveChat(chat, false);
+          redraw();
+          toast('Chapter removed. Its stations join the chapter before.', { action: 'Undo', onAction: async () => ((chat.chapters ||= []).push(gone), sortChapters(chat), await saveChat(chat, false), redraw()) });
+          return;
+        }
         const st = e.target.closest('[data-st]');
         if (st) {
           open = open === st.dataset.st ? null : st.dataset.st;
@@ -190,7 +257,7 @@ export async function bondsView(id, tab = 'you') {
     ${cast.length > 1 ? `<div class="bd-tabs" role="tablist" aria-label="Bonds"><button type="button" class="press" role="tab" id="tabYou" aria-selected="${tab !== 'them'}" aria-controls="bdList">With you</button><button type="button" class="press" role="tab" id="tabThem" aria-selected="${tab === 'them'}" aria-controls="twBox">Between them</button></div>` : ''}
     <div id="bdList" class="bd-list" role="tabpanel" ${cast.length > 1 && tab === 'them' ? 'hidden' : ''}>${listHTML()}</div>
     ${cast.length > 1 ? `<div id="twBox" class="tw-box" role="tabpanel" ${tab === 'them' ? '' : 'hidden'}></div>` : ''}
-    <p class="fhint" style="margin-top:14px">${trackingOn(S.settings) ? 'Bonds update with the Route map as the story goes. The AI is told where things stand.' : 'Story tracking is off (Route map › Track the story), so bonds only change when you change them.'}</p>
+    <p class="fhint" style="margin-top:14px">${trackingOn(S.settings) ? 'Bonds update as the story goes. The AI is told where things stand.' : 'Story tracking is off (Chapters › Track the story), so bonds only change when you change them.'}</p>
   </div>`;
 
   return {

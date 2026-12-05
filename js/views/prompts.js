@@ -192,7 +192,7 @@ export async function memoryView(id) {
     const facts = chat.facts || [];
     const add = `<button type="button" class="mb-add press" id="mbAdd">${icon('plus', 16)}Add something to remember</button>`;
     if (!facts.length)
-      return `<div class="group mb-empty"><p>Nothing yet. As the story goes on, lasting facts (names, promises, secrets, who owes whom) are written down here and remembered when they come up again${S.settings.chronicle === false ? '. Story tracking is off (Route map › Track the story), so only facts you add are kept' : ''}.</p>${add}</div>`;
+      return `<div class="group mb-empty"><p>Nothing yet. As the story goes on, lasting facts (names, promises, secrets, who owes whom) are written down here and remembered when they come up again${S.settings.chronicle === false ? '. Story tracking is off (Chapters › Track the story), so only facts you add are kept' : ''}.</p>${add}</div>`;
     return nowHTML() + `<div class="group mb-list">${factGroups(chat).map(([k, v]) => groupHTML(k, v)).join('')}${add}</div>`;
   };
   const summaryHTML = () =>

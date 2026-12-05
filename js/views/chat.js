@@ -615,7 +615,7 @@ export async function chatView(id, focusId = null) {
       if (!c) return;
       openMenu(btn, [
         { icon: 'edit', label: 'Rename chapter', on: () => chapterNameSheet({ c }) },
-        { icon: 'book', label: 'All chapters', on: chaptersSheet },
+        { icon: 'book', label: 'All chapters', on: chaptersPage },
         '-',
         {
           icon: 'trash',
@@ -658,31 +658,7 @@ export async function chatView(id, focusId = null) {
         },
       });
     }
-    function chaptersSheet() {
-      const spans = chapterSpans(chat);
-      const last = chat.messages[chat.messages.length - 1];
-      const cur = chapterAt(chat, chat.messages.length - 1);
-      const line = ix ? '#ECECEC' : ch.line?.color || '#2EAA67';
-      const canStart = last && !spans.some((x) => x.c.msgId === last.id);
-      const rows = spans
-        .map(({ c, n, from, to }) => `<li class="${c === cur ? 'on' : ''}"><button type="button" class="press" data-go="${esc(c.id)}"${c === cur ? ' aria-current="step"' : ''}><b>${esc(c.title)}</b><small>Chapter ${n} · messages ${from}–${to}${c === cur ? ' · you are here' : ''}</small></button></li>`)
-        .join('');
-      openSheet({
-        label: 'Chapters',
-        html: `<h2 class="sheet-title">Chapters</h2><p class="sheet-p">${spans.length ? `${esc(ix ? ix.title : ch.name)} · ${spans.length} chapter${spans.length === 1 ? '' : 's'}. Tap one to jump there.` : `No chapters yet. With Track the story on, they’re added as the story moves into a new arc, or start one yourself.`}</p>
-          ${spans.length ? `<ol class="chs" style="--c:${line}">${rows}</ol>` : ''}
-          ${chat.messages.filter((m) => !m.dir).length >= 2 ? `<button type="button" class="ch-start press" id="chRecap">${icon('restart', 16)}Recap of the story so far</button>` : ''}
-          ${canStart ? `<button type="button" class="ch-start press" id="chStart">${icon('plus', 16)}Start chapter ${spans.length + (spans.length || chat.messages.length === 1 ? 1 : 2)} at the latest message</button>` : ''}`,
-        onMount(s, close) {
-          s.addEventListener('click', (e) => {
-            const g = e.target.closest('[data-go]');
-            if (g) return close(), setTimeout(() => goChapter(g.dataset.go), 320);
-            if (e.target.closest('#chStart')) close(), setTimeout(() => chapterNameSheet({ m: last }), 320);
-            if (e.target.closest('#chRecap')) close(), setTimeout(() => showRecap(true), 320);
-          });
-        },
-      });
-    }
+    const chaptersPage = () => (location.hash = `#/route/${encodeURIComponent(chat.id)}`);
 
     // ---------- Recap: "Previously", when you come back after a while ----------
     const lastSaidAt = () => [...chat.messages].reverse().find((m) => m.at)?.at || chat.updatedAt || 0;
@@ -695,7 +671,7 @@ export async function chatView(id, focusId = null) {
       return (
         `<h3 class="pv-h">Previously</h3>${meta ? `<p class="pv-k">${esc(meta)}</p>` : ''}<p class="pv-p">${esc(chat.recap.text)}</p>` +
         (facts.length ? `<ol class="pv-rail" style="--c:${line}">${facts.map((f) => `<li>${esc(f.text)}<small>${esc(f.k)}</small></li>`).join('')}</ol>` : '') +
-        `<div class="pv-acts"><button type="button" class="pv-ok press">Got it</button><a class="pv-route press" href="#/route/${encodeURIComponent(chat.id)}">${icon('route', 15)}Route map</a></div>`
+        `<div class="pv-acts"><button type="button" class="pv-ok press">Got it</button><a class="pv-route press" href="#/route/${encodeURIComponent(chat.id)}">${icon('book', 15)}Chapters</a></div>`
       );
     }
     // Shown after the message you left off at (so a "While you were away" note comes after it).
@@ -1489,12 +1465,12 @@ export async function chatView(id, focusId = null) {
       return rows.filter(Boolean).length ? `<div class="chr">${rows.join('')}</div>` : '';
     }
 
-    // Long-press › Mark on route map: name the moment, it becomes a station.
+    // Long-press › Mark as a station: name the moment, it becomes a station.
     function markSheet(m) {
       const guess = plain(textOf(m)).replace(/["“”*`]/g, '').split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
       openSheet({
-        label: 'Mark on route map',
-        html: `<h2 class="sheet-title">Mark on route map</h2><form id="mkF"><input class="mk-in" id="mkIn" maxlength="60" value="${esc(guess)}" aria-label="Station name" autocomplete="off"><p class="fhint">Give the moment a short name.</p><div class="sheet-actions"><button type="submit" class="btn-primary press"><span>Add station</span></button></div></form>`,
+        label: 'Mark as a station',
+        html: `<h2 class="sheet-title">Mark as a station</h2><form id="mkF"><input class="mk-in" id="mkIn" maxlength="60" value="${esc(guess)}" aria-label="Station name" autocomplete="off"><p class="fhint">Give the moment a short name.</p><div class="sheet-actions"><button type="submit" class="btn-primary press"><span>Add station</span></button></div></form>`,
         onMount(s, close) {
           const inp = s.querySelector('#mkIn');
           setTimeout(() => (inp.focus(), inp.select()), 80);
@@ -1504,7 +1480,7 @@ export async function chatView(id, focusId = null) {
             close();
             if (!st) return toast('That message is already on the map');
             await saveChat(chat, false);
-            toast('Added to the route map', { action: 'Open', onAction: () => (location.hash = `#/route/${encodeURIComponent(chat.id)}`) });
+            toast('Added as a station in Chapters', { action: 'Open', onAction: () => (location.hash = `#/route/${encodeURIComponent(chat.id)}`) });
           });
         },
       });
@@ -1677,7 +1653,7 @@ export async function chatView(id, focusId = null) {
       }
       if (k === 'memory') return `<div class="act-k">REMEMBERED</div>${o.memory.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/memory/${id}`, 'Open Memory')}`;
       if (k === 'chapter') return `<div class="act-k">NEW CHAPTER</div><b>${esc(o.chapter.at(-1).text)}</b><button type="button" class="act-go press" data-chapgo="${esc(o.chapter.at(-1).id)}">Go to the chapter</button>`;
-      if (k === 'stations') return `<div class="act-k">NEW STATIONS</div>${o.stations.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/route/${id}`, 'Open the route map')}`;
+      if (k === 'stations') return `<div class="act-k">NEW STATIONS</div>${o.stations.map((x) => `<div class="act-r"><span>${esc(x.text)}</span></div>`).join('')}${go(`#/route/${id}`, 'Open Chapters')}`;
       return '';
     }
     const ACT_BEHIND = '.chat-head, #win, #log, #twOffer, #chips, #nextbar, #composer';
@@ -2343,7 +2319,7 @@ export async function chatView(id, focusId = null) {
       const more = `${toggleRow('nmSeed', 'Keep the same seed', `Same look across pictures${P.seed ? ` · ${P.seed}` : ''}`, P.lockSeed)}
         ${toggleRow('nmPrev', 'Show the prompt first', 'Read and edit before it paints', P.preview)}
         <div class="trow"><div><div class="trow-t">Copies</div><div class="trow-s">Same prompt and model, a new seed each</div></div></div>${chipRow([['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], String(P.copies || 1), 'copies', 'Copies')}
-        ${toggleRow('picAuto', 'Paint each new station', 'A picture whenever the Route map gets a new station. Free on this phone.', !!chat.picAuto)}
+        ${toggleRow('picAuto', 'Paint each new station', 'A picture whenever the story gets a new station. Free on this phone.', !!chat.picAuto)}
         <div class="trow"><div><div class="trow-t">Negative prompt</div><div class="trow-s">${P.negative.trim() ? esc(P.negative.trim().slice(0, 60)) : 'Nightmare’s default'}</div></div><button type="button" class="nm-edit press" id="nmNeg">Edit</button></div>`;
       const fold = (id, t, sum, body, isOpen) => `<div class="nm-fold"><button type="button" class="nm-fold-b press" aria-expanded="${!!isOpen}" aria-controls="${id}In" id="${id}B"><span>${t}</span><small>${isOpen ? '' : esc(sum)}</small></button><div class="nm-in" id="${id}In"${isOpen ? '' : ' hidden'}>${body}</div></div>`;
       openSheet({
@@ -2709,7 +2685,7 @@ export async function chatView(id, focusId = null) {
           <p class="sheet-p">${pc ? `Paints this moment with ${esc(who)}’s look${hereOf(chat) ? `, ${esc(hereOf(chat).name)}` : ''}${clockOn(chat) ? `, ${esc(partOfDay(chat.clock.min))}` : ''}. ${isDemoPics(pc) ? 'Demo pictures are free placeholders.' : `One picture, billed by ${esc(providerName(pc))}.`} Or paint it yourself on Perchance: Chatbox writes the scene, you pick the style there and add the picture. (The style here is for Paint it.)` : 'Chatbox writes the prompt; you paint it free on Perchance.'}</p>
           <p class="nm-lbl">Mood</p><div class="nm-chips" role="radiogroup" aria-label="Mood">${moodsNow().map(([k, t]) => `<button type="button" class="press" role="radio" aria-checked="${(moodsNow().some(([x]) => x === picPrefs().mood) ? picPrefs().mood : '') === k}" data-pmood="${k}">${t}</button>`).join('')}</div>
           ${pc ? '<p class="nm-lbl">Style</p>' : ''}<div class="ck-chips" role="radiogroup" aria-label="Style"${pc ? '' : ' hidden'}>${Object.entries(STYLES).map(([k, s]) => `<button type="button" class="press" role="radio" aria-checked="${style === k}" data-style="${k}">${s.label}</button>`).join('')}</div>
-          ${pc ? `<div class="ck-tog">${toggleRow('picPrev', 'Show the prompt first', 'Read and edit it before it paints', !!picPrefs().preview)}</div><div class="ck-tog">${toggleRow('picAuto', 'Paint each new station', 'A picture whenever the Route map gets a new station. Each one is billed.', !!chat.picAuto)}</div>` : ''}
+          ${pc ? `<div class="ck-tog">${toggleRow('picPrev', 'Show the prompt first', 'Read and edit it before it paints', !!picPrefs().preview)}</div><div class="ck-tog">${toggleRow('picAuto', 'Paint each new station', 'A picture whenever the story gets a new station. Each one is billed.', !!chat.picAuto)}</div>` : ''}
           <button type="button" class="pic-go press" id="picGo">${icon('image', 18)}${pc ? 'Paint it' : 'Paint on Perchance'}</button>
           <button type="button" class="pic-alt press" id="picAlt">${pc ? 'Paint on Perchance' : 'Or set up an image model'}</button>`,
         onMount(s, close) {
@@ -3773,7 +3749,7 @@ export async function chatView(id, focusId = null) {
     function markMenu(el, m, i) {
       const onMap = (chat.route || []).some((s) => s.msgId === m.id);
       subMenu(el, [
-        { icon: 'route', label: onMap ? 'On the route map' : 'Mark on route map', on: () => (onMap ? (location.hash = `#/route/${encodeURIComponent(chat.id)}`) : markSheet(m)) },
+        { icon: 'route', label: onMap ? 'Its station in Chapters' : 'Mark as a station', on: () => (onMap ? (location.hash = `#/route/${encodeURIComponent(chat.id)}`) : markSheet(m)) },
         ...((chat.chapters || []).some((c) => c.msgId === m.id) ? [] : [{ icon: 'book', label: 'Start a chapter here', on: () => chapterNameSheet({ m }) }]),
         markOf(m) ? { icon: 'bookmark', label: 'Remove bookmark', on: () => unbookmark(i) } : { icon: 'bookmark', label: 'Bookmark…', on: () => bookmarkSheet(i) },
       ]);
@@ -4066,8 +4042,7 @@ export async function chatView(id, focusId = null) {
         ...(ix ? [] : [{ icon: 'file', label: `Chats with ${ch.name}`, on: chatsSheet }]),
         { icon: 'trash', label: 'Hide or delete…', sub: chat.hidden ? 'Hidden from Platform and Lines' : '', on: hideOrDelete },
         '#Story',
-        { icon: 'route', label: 'Route map', sub: 'The stations so far', on: () => (location.hash = `#/route/${encodeURIComponent(chat.id)}`) },
-        { icon: 'book', label: 'Chapters', sub: chat.messages.filter((m) => !m.dir).length >= 2 ? 'And a recap of the story so far' : '', on: chaptersSheet },
+        { icon: 'book', label: 'Chapters', sub: 'Each chapter and its stations', on: chaptersPage },
         peopleRow(),
         { icon: 'mappin', label: hereOf(chat) ? `World map: ${hereOf(chat).name}` : 'World map', sub: 'The places in this story', on: () => (location.hash = `#/map/${encodeURIComponent(chat.id)}`) },
         { icon: 'dice', label: advOn(chat) ? 'Quests and items' : 'Adventure mode', on: () => (location.hash = `#/adventure/${encodeURIComponent(chat.id)}`) },
@@ -4797,7 +4772,8 @@ export async function chatView(id, focusId = null) {
       setTimeout(() => focusEl.classList.remove('found'), 2200);
     } else {
       if (!matchMedia('(pointer: coarse)').matches) input.focus({ preventScroll: true });
-      if (recapDue(chat, S.settings) && connectionFor(ch)) showRecap(false);
+      if (sessionStorage.getItem('recapNow') === chat.id) sessionStorage.removeItem('recapNow'), showRecap(true);
+      else if (recapDue(chat, S.settings) && connectionFor(ch)) showRecap(false);
       setTimeout(() => maybeAway(), 700);
     }
     soundNow();
