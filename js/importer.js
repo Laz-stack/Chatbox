@@ -2,6 +2,8 @@
 // readFiles() turns the files into a plan the review screen shows; applyPlan() saves what was chosen.
 import { pngTextChunks, b64utf8 } from './cards.js';
 import { PROVIDERS } from './providers.js';
+import { NOT_NAMES, notAName } from './castnames.js';
+export { notAName };
 import { helperComplete } from './helper.js';
 import { extractJson } from './blueprint.js';
 import { S, blankCharacter, saveCharacter, saveChat, newChat, LINE_COLORS, saveInterchange, saveLore, saveImages, memberColor } from './store.js';
@@ -82,7 +84,6 @@ function castNames(d, meta = {}) {
 // sections: a heading or a bold line with a name, then a paragraph about them. Find those names in the
 // description and the creator's page, keeping only names the card's text really uses.
 // Returns [{ name, about }] (2 to 8 people) or [].
-const NOT_NAMES = /^(you|user|me|narrator|\{\{user\}\}|\{\{char\}\}|personality|appearance|background|backstory|scenario|story|setting|world|world ?info|lore|notes?|intro(duction)?|about|summary|description|characters?|the cast|cast|rules?|relationships?|bio|history|plot|tags?|credits?|warnings?|tw|cw|updates?|changelog|greetings?|alternate greetings|first message|scenarios?|the party|party|members?|main characters?|side characters?|age|gender|sex|species|race|likes|dislikes|traits|speech|voice|outfit|clothing|body|kinks?|quirks?|goals?|skills?|abilities|powers?|equipment|weapons?|occupation|job|role|faction|location|locations|places|links?|socials?|support|disclaimer|content|overview|info|information|details|extra|bonus|other|misc|features?|commands?|instructions?|guidelines?|format|style|prompt|system|status|stats|inventory|magic|combat|appearance and personality)$/i;
 const cleanName = (s) =>
   str(s)
     .replace(/<[^>]+>/g, '')
@@ -90,7 +91,7 @@ const cleanName = (s) =>
     .split(/\s+[-–—|:(]\s*|\s*[(:,–—]\s*/)[0]
     .replace(/^(the|lady|lord|sir|dame|princess|prince|queen|king)\s+/i, '')
     .trim();
-const looksLikeName = (n) => n.length >= 2 && n.length <= 30 && n.split(/\s+/).length <= 3 && /^\p{Lu}/u.test(n) && !NOT_NAMES.test(n) && !/\d{2,}|https?:/i.test(n);
+const looksLikeName = (n) => n.length >= 2 && n.length <= 30 && n.split(/\s+/).length <= 3 && /^\p{Lu}/u.test(n) && !notAName(n) && !/\d{2,}|https?:/i.test(n);
 // The creator's page (HTML or Markdown) as plain lines, one per block.
 const pageLines = (html) =>
   str(html)
