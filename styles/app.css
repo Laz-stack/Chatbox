@@ -2866,7 +2866,7 @@ html.dim.page-light .win.has-pic .win-pic::after { background: linear-gradient(t
 .cm-hn b { display: block; font: 800 24px/1.1 var(--font); letter-spacing: -.02em; }
 .cm-hn small { display: block; margin-top: 3px; font: 600 13px/1.2 var(--font); color: var(--soft); }
 .cm-title { margin: 6px 6px 12px; font: 800 22px/1.1 var(--font); }
-.cm-quick { grid-template-columns: repeat(3, 1fr); }
+.cm-quick { grid-template-columns: repeat(4, 1fr); }
 .cm-grp { background: none; border-radius: 0; overflow: visible; display: grid; gap: 7px; }
 .cm-row { background: var(--plate); border-radius: 26px; min-height: 56px; padding: 6px 18px 6px 8px; }
 .cm-row + .cm-row::before { display: none; }
@@ -3486,3 +3486,13 @@ html.book-open { overflow: hidden; }
 .cp-go.open { background: var(--cream); color: var(--bg); }
 .cp-go:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .ce-live i, .cp-bar { animation: none; } .ce-facts { transition: none; } }
+
+/* Find › Bookmarks: a row of save points above the search box while it's empty */
+.fb-marks { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; overflow-x: auto; scrollbar-width: none; }
+.fb-marks::-webkit-scrollbar { display: none; }
+.fb-marks[hidden] { display: none !important; }
+.fbm-l { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 800 12.5px/1 var(--font); color: var(--muted); }
+.fb-marks button { flex: none; max-width: 70vw; min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--plate); color: var(--cream); font: 800 13.5px/1.1 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-marks .fbm-all { background: none; box-shadow: inset 0 0 0 1.5px var(--plate2); }
+.fb-marks button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.hd-ch { margin-top: 6px; }

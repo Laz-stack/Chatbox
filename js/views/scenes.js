@@ -26,7 +26,6 @@ export function openScene(chat, x, { inChat = false, onChange } = {}) {
   lb.setAttribute('aria-label', 'Scene');
   const isWin = chat.bgPic === x.key;
   const acts = [
-    ['window', 'image', isWin ? 'Shown in the window' : 'Show in the window'],
     ['save', 'download', 'Save to phone'],
     ...(inChat ? [] : [['open', 'chev', `Open ${ownerName(chat)}`]]),
     ['remove', 'trash', 'Remove from Scenes'],

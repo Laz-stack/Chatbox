@@ -147,6 +147,8 @@ function liveVal(e) {
   if (r === 'tAuto') return onOff(S.settings.autoSummary);
   if (r === 'tAway') return onOff(S.settings.awayNotes !== false);
   if (r === 'tRecap') return onOff(S.settings.recaps !== false);
+  if (r === 'tDrawer') return onOff(S.settings.activity !== 'off');
+  if (r === 'tGames') return onOff(S.settings.games !== 'off');
   if (r === 'tCounter') return onOff(S.settings.showCounter);
   if (r === 'tRead') return onOff(S.settings.readAloud);
   if (r === 'tAdult') return onOff(S.settings.mature);
@@ -228,6 +230,8 @@ export function settingsView() {
       trow('spark', 'Auto-summary', 'tAuto', S.settings.autoSummary, 'Long chats are condensed in the background so the story keeps fitting, without sending every message each time.'),
       trow('bell', 'While you were away', 'tAway', S.settings.awayNotes !== false, 'After a long gap, characters sometimes leave you a message. It uses one reply.'),
       trow('restart', 'Recap when you come back', 'tRecap', S.settings.recaps !== false, 'After six hours or more away, a short “Previously” appears at the end of the chat. It uses one small Helper request.'),
+      trow('bell', 'Activity drawer', 'tDrawer', S.settings.activity !== 'off', 'Story changes and twists collect in a drawer at the side of the chat. Off: they show as lines in the story.'),
+      trow('dice', 'Mini-game offers', 'tGames', S.settings.games !== 'off', 'A Play chip appears when a scene fits a game. Off: games only from the chat’s ⋯ › Story › Mini-games.'),
       trow('layers', 'Token counter', 'tCounter', S.settings.showCounter, 'Shows the token estimate in the chat’s ⋯ menu and under the chat title.'),
       ttsSupported
         ? trow('speaker', 'Read replies aloud', 'tRead', S.settings.readAloud, 'Uses your browser’s voices.') +
@@ -281,6 +285,8 @@ export function settingsView() {
       bindSwitch(root.querySelector('#tAuto'), (x) => ((S.settings.autoSummary = x), saveSettings()));
       bindSwitch(root.querySelector('#tAway'), (x) => ((S.settings.awayNotes = x), saveSettings()));
       bindSwitch(root.querySelector('#tRecap'), (x) => ((S.settings.recaps = x), saveSettings()));
+      bindSwitch(root.querySelector('#tDrawer'), (x) => ((S.settings.activity = x ? 'drawer' : 'off'), saveSettings()));
+      bindSwitch(root.querySelector('#tGames'), (x) => ((S.settings.games = x ? 'on' : 'off'), saveSettings()));
       bindSwitch(root.querySelector('#tCounter'), (x) => ((S.settings.showCounter = x), saveSettings()));
       bindSwitch(root.querySelector('#tRead'), (x) => ((S.settings.readAloud = x), saveSettings()));
       root.querySelector('#voiceRow')?.addEventListener('click', (e) => {

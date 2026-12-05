@@ -3,14 +3,12 @@ import { ttsSupported, voices } from '../tts.js';
 import { voiceSheet } from './voicesheet.js';
 import { esc, resizeImage, originalImage, download, slug, motion } from '../util.js';
 import { avatarTile, avatarSVG, PRESETS, PRESET_KEYS, EXPRESSIONS } from '../avatar.js';
-import { windowSheet, soundsLikeName } from '../scenepicker.js';
 import { exportCardPng, exportCardJson } from '../cards.js';
 import { openCardPage, cardPageOf } from '../cardpage.js';
 import { blueprintHTML, bindBlueprint } from './blueprint-ui.js';
 import { castSectionHTML, bindCast } from './castedit.js';
 import { topbar, ibtn, field, area, group, row, toggleRow, bindSwitch, bullet, icon, arrow, openSheet, openMenu, toast, confirmSheet } from '../ui.js';
 
-const winLabel = (d) => `${d.win === 'sign' ? 'Sign only' : 'Card picture'} · sounds like ${soundsLikeName(d.scene).toLowerCase()}`;
 
 const COLOR_NAMES = { '#2EAA67': 'Green', '#FB4DAA': 'Pink', '#FE6500': 'Orange', '#B8ACFE': 'Lilac', '#065BFE': 'Blue', '#12A5A5': 'Teal', '#5BC2F2': 'Sky', '#8A5530': 'Brown', '#ECECEC': 'Silver' };
 
@@ -75,10 +73,9 @@ export function editorView(id) {
         ${area('fFirst', 'First message', d.firstMessage, { rows: 3, ph: 'How they open the chat. *Actions* go in asterisks.' })}
         ${d.greetings?.length ? `<p class="fhint">Plus ${d.greetings.length} more opening${d.greetings.length === 1 ? '' : 's'} from the imported card. In a new chat, swipe the first message to pick one.</p>` : ''}
       </div></details>
-      <details class="ed-d" id="dChat"><summary><span class="ed-k">In chat</span><span class="ed-v">Window, connection, voice</span></summary><div class="ed-b">
+      <details class="ed-d" id="dChat"><summary><span class="ed-k">In chat</span><span class="ed-v">Connection, voice</span></summary><div class="ed-b">
         <div id="exprSec"${d.avatarImage ? ' hidden' : ''}><div class="hrow"><h2 class="h">Expressions</h2></div><div id="exprRow">${exprRow()}</div></div>
         ${group(
-          row({ id: 'sceneRow', lead: `<span class="row-ic" style="overflow:hidden;background:var(--plate2)" id="sceneThumb">${icon('image', 19)}</span>`, title: 'Window', sub: `<span id="sceneName">${winLabel(d)}</span>` }),
           row({ id: 'connRow', ic: 'link', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Connection', sub: `<span id="connName">${connLabel()}</span>` }),
           ...(ttsSupported ? [row({ id: 'voiceRowE', ic: 'speaker', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Voice', sub: `<span id="voiceNameE">${esc(voiceLabel())}</span>` })] : [])
         )}
@@ -237,21 +234,6 @@ export function editorView(id) {
         },
       })
     );
-
-    $('#sceneRow').addEventListener('click', () =>
-      windowSheet({
-        value: { win: d.win, scene: d.scene },
-        pic: d.avatarImage,
-        name: d.name || 'this character',
-        letter: d.line?.letter,
-        color: d.line?.color || '#0A0A0A',
-        onSave(v) {
-          Object.assign(d, { win: v.win, scene: v.scene });
-          $('#sceneName').textContent = winLabel(d);
-        },
-      })
-    );
-
 
     $('#connRow').addEventListener('click', (e) =>
       openMenu(e.currentTarget, [
