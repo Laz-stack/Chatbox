@@ -54,14 +54,13 @@ export const INDEX = [
   { kind: 'set', t: 'Import a card', where: 'Build (red stop)', ic: 'upload', w: 'zip png json tavern card lorebook import', go: '#/import' },
   { kind: 'set', t: 'Browse Datacat', where: 'Build (red stop)', ic: 'search', w: 'find characters online datacat', go: '#/datacat' },
   // In a chat, ⋯ menu
-  { kind: 'chat', t: 'Route map', where: CHAT, ic: 'route', w: 'stations story timeline track the story', go: (id) => `#/route/${id}` },
   { kind: 'chat', t: 'Bonds', where: `${CHAT} › People`, ic: 'heart', w: 'relationship feelings trust affection', go: (id) => `#/bonds/${id}` },
   { kind: 'chat', t: 'Diary', where: `${CHAT} › People`, ic: 'edit', w: 'private entries journal', go: (id) => `#/diary/${id}` },
   { kind: 'chat', t: 'World map', where: CHAT, ic: 'mappin', w: 'places location where we are', go: (id) => `#/map/${id}` },
   { kind: 'chat', t: 'Quests and items (Adventure mode)', where: CHAT, ic: 'flag', w: 'adventure main quest side quests items inventory d20 dice suggested moves', go: (id) => `#/adventure/${id}` },
   { kind: 'chat', t: 'Memory and notes', where: CHAT, ic: 'spark', w: 'memory book summary pinned notes facts remember', go: (id) => `#/memory/${id}` },
   { kind: 'chat', t: 'Final prompt', where: CHAT, ic: 'receipt', w: 'what is sent tokens prompt', go: (id) => `#/final/${id}` },
-  { kind: 'chat', t: 'Chapters', where: CHAT, ic: 'book', w: 'chapter arcs' },
+  { kind: 'chat', t: 'Chapters', where: CHAT, ic: 'book', w: 'chapter arcs route map stations story timeline track the story', go: (id) => `#/route/${id}` },
   { kind: 'chat', t: 'Recap so far', where: `${CHAT} › Chapters`, ic: 'restart', w: 'previously summary recap' },
   { kind: 'chat', t: 'Story time', where: CHAT, ic: 'clock', w: 'clock time of day weather' },
   { kind: 'chat', t: 'Voice mode (hands-free)', where: `${CHAT} › Voice`, ic: 'mic', w: 'talk speak microphone', needs: 'both' },
@@ -99,9 +98,9 @@ export const GUIDES = [
     go: ['#/connections/pictures', 'Go to Pictures'],
   },
   {
-    id: 'story', t: 'Story tools', sub: 'Route map, Bonds, Quests, World map, Memory', ic: 'route', y: 'Keeping track of the story',
+    id: 'story', t: 'Story tools', sub: 'Chapters, Bonds, Quests, World map, Memory', ic: 'route', y: 'Keeping track of the story',
     p: 'Each chat keeps its own story: where you’ve been, how the characters feel, what they remember. Open them from ⋯ in the chat.',
-    steps: ['Route map: the moments that mattered. Turn on Track the story there and it fills itself every couple of replies.', 'Bonds and Diary: how each character feels about you, and their private entries.', 'World map and Story time: where you are and when.', 'Quests and items: turn on Adventure mode to keep the main quest (read from the card), side quests and what you carry, in the side drawer too. Dice rolls and suggested moves are switches there.', 'Memory and notes: the summary, lasting facts, and notes sent with every reply.'],
+    steps: ['Chapters: each chapter of the story and the moments that mattered in it. Turn on Track the story there and it fills itself every couple of replies.', 'Bonds and Diary: how each character feels about you, and their private entries.', 'World map and Story time: where you are and when.', 'Quests and items: turn on Adventure mode to keep the main quest (read from the card), side quests and what you carry, in the side drawer too. Dice rolls and suggested moves are switches there.', 'Memory and notes: the summary, lasting facts, and notes sent with every reply.'],
   },
   {
     id: 'sync', t: 'Sync and backup', sub: 'Keep everything on every device', ic: 'restart', y: 'Your data, safe and everywhere',
