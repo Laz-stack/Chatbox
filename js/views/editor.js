@@ -1,12 +1,13 @@
-import { S, character, blankCharacter, takeDraft, saveCharacter, deleteCharacter, setHidden, getChat, connection, LINE_COLORS, newChat, saveChat, memberColor } from '../store.js';
+import { S, character, blankCharacter, takeDraft, saveCharacter, deleteCharacter, setHidden, getChat, connection, LINE_COLORS, newChat, saveChat } from '../store.js';
 import { ttsSupported, voices } from '../tts.js';
 import { voiceSheet } from './voicesheet.js';
-import { esc, uid, resizeImage, originalImage, download, slug, motion } from '../util.js';
+import { esc, resizeImage, originalImage, download, slug, motion } from '../util.js';
 import { avatarTile, avatarSVG, PRESETS, PRESET_KEYS, EXPRESSIONS } from '../avatar.js';
 import { windowSheet, soundsLikeName } from '../scenepicker.js';
 import { exportCardPng, exportCardJson } from '../cards.js';
 import { openCardPage, cardPageOf } from '../cardpage.js';
 import { blueprintHTML, bindBlueprint } from './blueprint-ui.js';
+import { castSectionHTML, bindCast } from './castedit.js';
 import { topbar, ibtn, field, area, group, row, toggleRow, bindSwitch, bullet, icon, arrow, openSheet, openMenu, toast, confirmSheet } from '../ui.js';
 
 const winLabel = (d) => `${d.win === 'sign' ? 'Sign only' : 'Card picture'} · sounds like ${soundsLikeName(d.scene).toLowerCase()}`;
@@ -57,10 +58,10 @@ export function editorView(id) {
     </div>
     <div class="stack ed-list" style="gap:10px">
       ${cardPageOf(d) ? `<button type="button" class="ed-d ed-page press" id="cardPg"><span class="ed-k">Card page</span><span class="ed-v">${cardPageOf(d).made ? 'From the saved card' : 'The creator’s write-up'}</span></button>` : ''}
+      ${castSectionHTML(d)}
       <details class="ed-d" id="dTags"><summary><span class="ed-k">Tags</span><span class="ed-v" id="sTags"></span></summary><div class="ed-b">
         ${field('fTags', 'Tags', (d.tags || []).join(', '), { ph: 'Female, Magical, Romance', attrs: 'maxlength="200" autocomplete="off"' })}
         ${field('fTagName', 'Name on speech tags', d.tagName || '', { ph: 'Empty: their name', attrs: 'maxlength="40" autocomplete="off"' })}
-        ${field('fCast', 'Characters in this card', (d.cast || []).map((m) => m.name).join(', '), { ph: 'Sona, Sascha, Lyra', attrs: 'maxlength="400" autocomplete="off"' })}
         ${d.callAs ? field('fCall', 'Name in the story', d.callAs, { ph: 'What the story calls them', attrs: 'maxlength="60" autocomplete="off"' }) : ''}
       </div></details>
       <details class="ed-d" id="dLine"><summary><span class="ed-k">Line</span><span class="ed-v"><span class="ed-dot" id="sLine"></span></span></summary><div class="ed-b">
@@ -100,7 +101,7 @@ export function editorView(id) {
     );
   }
   function mount(root) {
-    root.querySelector('#cardPg')?.addEventListener('click', (e) => openCardPage({ name: d.name, picture: d.avatarImage, ...cardPageOf(d), back: e.currentTarget }));
+    root.querySelector('#cardPg')?.addEventListener('click', (e) => openCardPage({ name: d.name, picture: d.avatarImage, ...cardPageOf(d), back: e.currentTarget, cast: d.narrator ? d.cast || [] : [] }));
     $voiceHook(root);
     // Arriving with a character written from a picture: start at the name.
     if (fromDraft) setTimeout(() => root.querySelector('#fName')?.focus(), 350);
@@ -160,15 +161,21 @@ export function editorView(id) {
     $('#fTag').addEventListener('input', (e) => (d.tagline = e.target.value));
     // What the name tag over their lines says (empty: their name; a narrator with no one named: no tag).
     $('#fTagName').addEventListener('input', (e) => (d.tagName = e.target.value.slice(0, 40)));
-    // The people a card plays, comma-separated. Two or more make it a narrator that keeps each of
-    // them (own colour, Bonds, Diary, picture face); names already there keep their colour and looks.
-    $('#fCast').addEventListener('input', (e) => {
-      const names = [...new Set(e.target.value.split(',').map((t) => t.trim()).filter((t) => t.length > 1))].slice(0, 12);
-      const old = d.cast || [];
-      d.cast = names.map((n, i) => old.find((m) => m.name.toLowerCase() === n.toLowerCase()) || { id: `${d.id}-${uid().slice(0, 6)}`, name: n, color: memberColor(d, old.length + i), about: '' });
-      d.narrator = d.cast.length >= 2;
-      if (!d.narrator) d.cast = [];
+    // The people a card plays (Edit › Cast). Two or more make it a narrator that keeps each of them
+    // (own colour, Bonds, Diary, picture face).
+    const castUI = bindCast(root, d, {
+      onChange: () => {
+        if (!$('#fTag').matches(':focus')) $('#fTag').value = d.tagline;
+      },
     });
+    // Arriving from a chat (Who's who › Edit in the cast): that person's sheet.
+    let want = null; // set by Who's who › Edit in the cast
+    try {
+      want = sessionStorage.getItem('castOpen');
+      sessionStorage.removeItem('castOpen');
+    } catch {}
+    if (want) setTimeout(() => castUI.open(want), 380);
+    addEventListener('hashchange', castUI.stop, { once: true });
     // Tags, comma-separated: shown on the Lines cards and used by Lines › Filters.
     $('#fTags').addEventListener('input', (e) => (d.tags = [...new Set(e.target.value.split(',').map((t) => t.trim()).filter(Boolean))].slice(0, 12)));
     $('#fPersona').addEventListener('input', (e) => ((d.persona = e.target.value), count()));
@@ -287,6 +294,13 @@ export function editorView(id) {
         $('#fName').focus();
         motion($('#fName'), [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260 });
         return toast('Give your character a name.');
+      }
+      // A person still being read from the card: wait for them, so what the card says is saved too.
+      if (castUI.busy().length) {
+        toast(`Still reading the card for ${castUI.busy().join(', ')}…`);
+        $('#saveBtn').classList.add('busy');
+        await castUI.settle();
+        $('#saveBtn').classList.remove('busy');
       }
       if (!d.line.letter) d.line.letter = d.name[0].toUpperCase();
       d.tagline = d.tagline.trim();
