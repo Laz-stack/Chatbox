@@ -18,14 +18,35 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+      for (const key of await caches.keys()) if (key !== CACHE && key !== SHARE) await caches.delete(key);
       await self.clients.claim();
     })()
   );
 });
 
+// Android Share › Chatbox (manifest share_target): keep the shared card files (or a shared link)
+// in a small cache for a moment, then open #/shared, which takes them out and starts the review.
+const SHARE = 'chatbox-share';
+async function takeShare(req) {
+  const scope = self.registration.scope;
+  try {
+    const form = await req.formData();
+    const cache = await caches.open(SHARE);
+    for (const k of await cache.keys()) await cache.delete(k);
+    const files = form.getAll('card').filter((f) => f && typeof f === 'object' && f.size > 0 && f.size <= 64 * 1024 * 1024).slice(0, 20);
+    let i = 0;
+    for (const f of files) await cache.put(new Request(`${scope}shared/${i++}`), new Response(f, { headers: { 'content-type': f.type || 'application/octet-stream', 'x-name': encodeURIComponent(f.name || 'card.png') } }));
+    if (!files.length) {
+      const link = String(form.get('url') || '').trim() || (String(form.get('text') || '').match(/https?:\/\/\S+/) || [''])[0];
+      if (/^https?:\/\//.test(link)) await cache.put(new Request(`${scope}shared/link`), new Response(link.slice(0, 2000)));
+    }
+  } catch {}
+  return Response.redirect(`${scope}#/shared`, 303);
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
+  if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share-target')) return e.respondWith(takeShare(req));
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   // Archivo from Google Fonts: keep a copy so the installed app keeps its typeface offline.
