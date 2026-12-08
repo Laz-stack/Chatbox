@@ -5,7 +5,7 @@ import { esc, inkOn, estimateTokens } from '../util.js';
 import { topbar, icon, arrow, toast, confirmSheet } from '../ui.js';
 
 let pending = null; // { cards, lore, errors }
-let pendingFiles = []; // the files being reviewed (Browse Datacat keeps its cards until they're saved)
+let pendingFiles = []; // the files being reviewed 
 
 // Read files, then open the review screen (or report what failed).
 export async function startImport(files) {

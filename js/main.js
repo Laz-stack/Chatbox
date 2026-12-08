@@ -61,6 +61,7 @@ const routes = [
   [/^#\/backup$/, () => backupView()],
   [/^#\/scenes$/, () => scenesView()],
   [/^#\/datacat$/, async () => (await view('datacat')).datacatView()],
+  [/^#\/shared$/, async () => (await view('datacat')).sharedView()], // Android Share › Chatbox (see sw.js)
   [/^#\/help\/([a-z]+)$/, async (id) => (await import('./help.js')).helpView(id)],
 ];
 
@@ -274,10 +275,11 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 (async () => {
-  // The app always opens on Platform (the Browse card). Only the "Reload" for a new version keeps your place.
+  // The app always opens on Platform (the Browse card). Only the "Reload" for a new version keeps your place…
   try {
     if (sessionStorage.getItem('chatbox-keep-route')) sessionStorage.removeItem('chatbox-keep-route');
-    else if (location.hash && location.hash !== '#/') history.replaceState(null, '', location.pathname + location.search + '#/');
+    // …and a card shared from Android (Share › Chatbox) goes on to its import review.
+    else if (location.hash && location.hash !== '#/' && location.hash !== '#/shared') history.replaceState(null, '', location.pathname + location.search + '#/');
   } catch {}
   try {
     await load();
