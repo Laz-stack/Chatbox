@@ -91,3 +91,21 @@ self.addEventListener('fetch', (e) => {
     })()
   );
 });
+
+// "<name> replied" notification (js/device.js): open that chat in Chatbox.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const hash = String(e.notification.data?.hash || '');
+  const scope = self.registration.scope;
+  e.waitUntil(
+    (async () => {
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const win = all.find((c) => c.url.startsWith(scope));
+      if (win) {
+        win.postMessage({ type: 'open', hash });
+        return win.focus();
+      }
+      return self.clients.openWindow(`${scope}?open=${encodeURIComponent(hash)}`);
+    })()
+  );
+});

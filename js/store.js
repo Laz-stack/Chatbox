@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS = {
   autoSummary: true,
   showCounter: true,
   readAloud: false,
+  keepAwake: true, // screen stays on while a reply is written and in voice mode
+  notifyReplies: false, // "<name> replied" when you're in another app
   awayNotes: true,
   voiceURI: '',
   remindBackup: true,

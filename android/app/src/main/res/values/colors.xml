@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#0A0A0A</color>
+    <color name="cream">#ECECEC</color>
+    <color name="dim">#8A8A8A</color>
+    <color name="line">#262626</color>
+    <color name="yellow">#FDCD15</color>
+    <color name="red">#E70404</color>
+</resources>
