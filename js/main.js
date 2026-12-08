@@ -1,5 +1,6 @@
 // Boot + hash router with View Transitions between screens.
 import { keepData } from './db.js';
+import './device.js'; // Android app detection, wake lock, notification taps
 import { load, loadedOk } from './store.js';
 import { homeView } from './views/home.js';
 import { platformView } from './views/platform.js';
@@ -278,6 +279,13 @@ window.addEventListener('unhandledrejection', (e) => {
   // The app always opens on Platform (the Browse card). Only the "Reload" for a new version keeps your place…
   try {
     if (sessionStorage.getItem('chatbox-keep-route')) sessionStorage.removeItem('chatbox-keep-route');
+    else if (/^#\/chat\/[^/]+$/.test(new URLSearchParams(location.search).get('open') || '')) {
+      // …a tapped "replied" notification opens its chat (js/device.js)…
+      const q = new URLSearchParams(location.search);
+      const to = q.get('open');
+      q.delete('open');
+      history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + to);
+    }
     // …and a card shared from Android (Share › Chatbox) goes on to its import review.
     else if (location.hash && location.hash !== '#/' && location.hash !== '#/shared') history.replaceState(null, '', location.pathname + location.search + '#/');
   } catch {}

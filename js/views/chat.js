@@ -42,6 +42,7 @@ import { chatSound, silence, signal, ambienceNow, musicPlaying } from '../sound.
 import { soundSheet } from './soundsheet.js';
 import { bindMarkButton } from '../markpicker.js';
 import { helperComplete, helperJson } from '../helper.js';
+import { stayAwake, replyReady } from '../device.js';
 import { extractJson } from '../blueprint.js';
 import { ibtn, avatarBullet, icon, arrow, openMenu, openSheet, toast, clearToasts, confirmSheet, autosize, reel, groupAvatar, toggleRow, bindSwitch, fitPics } from '../ui.js';
 
@@ -1142,6 +1143,7 @@ export async function chatView(id, focusId = null) {
     let namesDue = false; // a Name colours change made mid-reply repaints once the reply ends
     function setBusy(v) {
       busy = v;
+      stayAwake('reply', v); // the screen stays on while it writes
       if (!v && namesDue) (namesDue = false), setTimeout(() => dispatchEvent(new Event('chatbox-names')));
       sendBtn.classList.toggle('stopping', v);
       sendBtn.innerHTML = v ? icon('stop', 20) : arrow(24, 'currentColor');
@@ -1358,6 +1360,7 @@ export async function chatView(id, focusId = null) {
         // provider's count, else about four characters per token) at the connection's prices.
         mt.commit(built.total, estimateTokens(text.slice(prev.length)), (i, o, c) => recordFare(conn, sp.id, i, o, c)).catch(() => {});
         signal('reply');
+        replyReady(chat, sp?.name || ch?.name); // only when you're in another app
       }
       setBusy(false);
       setStatus('idle');
@@ -1962,6 +1965,7 @@ export async function chatView(id, focusId = null) {
     }
     function vmStart() {
       vm.on = true;
+      stayAwake('voice', true);
       root.querySelector('#composer').hidden = true;
       chips.hidden = true;
       vbar.hidden = false;
@@ -1976,6 +1980,7 @@ export async function chatView(id, focusId = null) {
     };
     function vmEnd(type = false) {
       vm.on = false;
+      stayAwake('voice', false);
       vmStopAll();
       vbar.hidden = true;
       root.querySelector('#composer').hidden = false;
@@ -4767,6 +4772,8 @@ export async function chatView(id, focusId = null) {
       vmStopAll?.();
       stopParts();
       stopSpeaking();
+      stayAwake('reply', false);
+      stayAwake('voice', false);
     },
   };
 }

@@ -1,12 +1,15 @@
 // Browse Datacat: datacat.run stopped letting other sites show it inside them (it now sends
-// frame-ancestors 'self'), so this screen no longer embeds it. Two short ways instead:
+// frame-ancestors 'self'), so this screen no longer embeds it. Short ways instead:
 // 1. Open Datacat in the browser, Download a card, then pick it here (the file picker lists the
 //    newest downloads first).
 // 2. Quicker on Android: Download, then Share › Chatbox. The installed app is a share target
 //    (manifest share_target; sw.js hands the file to #/shared), and it lands in the same review.
+// 3. With the Chatbox Android app (android/): Datacat opens in the app's own browser, which sends
+//    each Download straight to the review.
 // Either way nothing is saved until you tap Import in the review.
 import { icon, ibtn, toast } from '../ui.js';
 import { startImport } from './import.js';
+import { hasApp, browseLink } from '../device.js';
 
 const START = 'https://datacat.run/characters/recent';
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -15,6 +18,23 @@ export function datacatView() {
   const share = installed()
     ? `<p class="dcb-tip"><b>Quicker:</b> after Download, tap <b>Share › Chatbox</b> in Chrome’s download message (or in Downloads). It opens the review straight away.</p>`
     : `<p class="dcb-tip"><b>Quicker:</b> install Chatbox (Chrome ⋮ › Add to Home screen). Then after Download, tap <b>Share › Chatbox</b> and the card opens here straight away.</p>`;
+  // With the Chatbox Android app: Datacat opens in its own browser, and Download goes straight to
+  // the review. Nothing to pick.
+  if (hasApp())
+    return {
+      html: `<div class="screen no-tab dcb-screen">
+    <div class="topbar">${ibtn('back', 'Back', { href: '#/' })}</div>
+    <h1 class="t2 dcb-h">Datacat<span class="sub">Find a character there, bring the card here</span></h1>
+    <ol class="dcb-steps">
+      <li><a class="dcb-step press" href="${browseLink(START)}"><span class="dcb-n" aria-hidden="true">1</span><span class="dcb-tx"><b>Browse Datacat</b><small>Find a character and tap Download. The card comes straight back here.</small></span>${icon('link', 20)}</a></li>
+      <li><label class="dcb-step press"><span class="dcb-n dcb-n-alt" aria-hidden="true">or</span><span class="dcb-tx"><b>Import a card I already have</b><small>PNG, JSON, ZIP or CHARX</small></span>${icon('upload', 20)}<input type="file" class="vh" id="dcFile" multiple accept=".png,.json,.zip,.charx,image/png,application/json,application/zip"></label></li>
+    </ol>
+    <p class="dcb-tip"><b>Also:</b> any card file on your phone has <b>Open with › Chatbox</b> and <b>Share › Import to Chatbox</b>.</p>
+    <p class="fhint">You check each card in the review before anything is saved.</p>
+  </div>`,
+      depth: 2,
+      mount: pickFiles,
+    };
   const html = `<div class="screen no-tab dcb-screen">
     <div class="topbar">${ibtn('back', 'Back', { href: '#/' })}</div>
     <h1 class="t2 dcb-h">Datacat<span class="sub">Find a character there, bring the card here</span></h1>
@@ -28,14 +48,16 @@ export function datacatView() {
   return {
     html,
     depth: 2,
-    mount(root) {
-      root.querySelector('#dcFile').addEventListener('change', (e) => {
-        const files = [...e.target.files];
-        e.target.value = '';
-        if (files.length) startImport(files);
-      });
-    },
+    mount: pickFiles,
   };
+}
+
+function pickFiles(root) {
+  root.querySelector('#dcFile').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (files.length) startImport(files);
+  });
 }
 
 // #/shared: what Android's Share sheet sent to the installed app. The service worker kept the files

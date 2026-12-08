@@ -11,6 +11,7 @@ import { avatarTile, avatarSVG, PRESETS, PRESET_KEYS } from '../avatar.js';
 import { sceneCount } from './scenes.js';
 import { GUIDES, findHelp, latestChatId, mark } from '../help.js';
 import { ttsSupported, voices, speak } from '../tts.js';
+import { refreshAwake, askNotify } from '../device.js';
 import { qbtn, title2, topbar, group, row, sw, bindSwitch, field, area, toggleRow, bullet, icon, arrow, tabbar, openSheet, openMenu, toast, confirmSheet } from '../ui.js';
 
 // Import character cards (PNG or JSON) from a file input; used on Home and on Backup.
@@ -198,6 +199,7 @@ function bindFind(root) {
   });
 }
 
+const notifyAllowed = () => 'Notification' in window && Notification.permission === 'granted';
 const short = (t) => String(t).split(' · ')[0]; // just the state: "Off", "Size 3"
 // A row with a switch; the explanation sits behind the small ?
 const trow = (ic, label, id, on, desc) => `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon(ic, 19)}</span><span class="row-tx"><span class="row-t">${label}</span></span>${qbtn(label, desc)}${sw(id, on, label)}</div>`;
@@ -228,6 +230,8 @@ export function settingsView() {
       trow('restart', 'Recap when you come back', 'tRecap', S.settings.recaps !== false, 'After six hours or more away, a short “Previously” appears at the end of the chat. It uses one small Helper request.'),
       trow('bell', 'Activity drawer', 'tDrawer', S.settings.activity !== 'off', 'Story changes and twists collect in a drawer at the side of the chat. Off: they show as lines in the story.'),
       trow('layers', 'Token counter', 'tCounter', S.settings.showCounter, 'Shows the token estimate in the chat’s ⋯ menu and under the chat title.'),
+      trow('clock', 'Keep screen on', 'tAwake', S.settings.keepAwake !== false, 'The screen doesn’t turn off while a reply is being written, or while voice mode is on.'),
+      trow('bell', 'Tell me when it replies', 'tNotify', !!S.settings.notifyReplies && notifyAllowed(), 'A notification when a reply is ready and you’re in another app. It shows who replied, not what they said.'),
       ttsSupported
         ? row({ id: 'voiceRow', ic: 'user', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Voice', sub: `<span id="voiceName">${esc(v?.name || 'Browser default')}</span>` })
         : ''
@@ -280,6 +284,19 @@ export function settingsView() {
       bindSwitch(root.querySelector('#tRecap'), (x) => ((S.settings.recaps = x), saveSettings()));
       bindSwitch(root.querySelector('#tDrawer'), (x) => ((S.settings.activity = x ? 'drawer' : 'off'), saveSettings()));
       bindSwitch(root.querySelector('#tCounter'), (x) => ((S.settings.showCounter = x), saveSettings()));
+      bindSwitch(root.querySelector('#tAwake'), (x) => ((S.settings.keepAwake = x), saveSettings(), refreshAwake()));
+      bindSwitch(root.querySelector('#tNotify'), async (x) => {
+        const el = root.querySelector('#tNotify');
+        if (x) {
+          const got = await askNotify();
+          if (got !== 'granted') {
+            el.setAttribute('aria-checked', 'false');
+            return toast(got === 'unsupported' ? 'This browser can’t show notifications.' : 'Notifications are blocked for Chatbox. Allow them in the phone’s settings for Chrome (or the Chatbox app), then try again.', { ms: 7000 });
+          }
+        }
+        S.settings.notifyReplies = x;
+        saveSettings();
+      });
       root.querySelector('#voiceRow')?.addEventListener('click', (e) => {
         const list = voices().filter((x) => /^en|^id/i.test(x.lang)).slice(0, 14);
         const all = list.length ? list : voices().slice(0, 14);

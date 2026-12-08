@@ -39,6 +39,8 @@ export const INDEX = [
   { kind: 'set', t: 'Recap when you come back', where: `${DEPOT} › Chat`, ic: 'restart', w: 'previously recap return', go: { row: 'tRecap' } },
   { kind: 'set', t: 'Activity drawer', where: `${DEPOT} › Chat`, ic: 'bell', w: 'changes twists drawer side lines', go: { row: 'tDrawer' } },
   { kind: 'set', t: 'Token counter', where: `${DEPOT} › Chat`, ic: 'layers', w: 'tokens count context header', go: { row: 'tCounter' } },
+  { kind: 'set', t: 'Keep screen on', where: `${DEPOT} › Chat`, ic: 'clock', w: 'screen awake sleep timeout wake lock voice', go: { row: 'tAwake' } },
+  { kind: 'set', t: 'Tell me when it replies', where: `${DEPOT} › Chat`, ic: 'bell', w: 'notification notify alert reply ready background', go: { row: 'tNotify' } },
   { kind: 'chat', t: 'Read replies aloud', where: `${CHAT} › Voice`, ic: 'speaker', w: 'tts speech voice read aloud', needs: 'tts' },
   { kind: 'set', t: '18+ content', where: `${DEPOT} › Content`, ic: 'shield', w: 'mature explicit adult nsfw', go: { row: 'tAdult' } },
   { kind: 'set', t: 'Scenes', where: `${DEPOT} › Data`, ic: 'layers', w: 'pictures gallery painted images', go: '#/scenes' },
@@ -51,7 +53,7 @@ export const INDEX = [
   { kind: 'set', t: 'Group chat (Interchange)', where: 'Build (red stop)', ic: 'talk', w: 'interchange carriage several characters group', go: '#/interchange/new' },
   { kind: 'set', t: 'Character from a picture', where: 'Build (red stop)', ic: 'image', w: 'photo image make character', go: '#/from-picture' },
   { kind: 'set', t: 'Import a card', where: 'Build (red stop)', ic: 'upload', w: 'zip png json tavern card lorebook import', go: '#/import' },
-  { kind: 'set', t: 'Browse Datacat', where: 'Build (red stop)', ic: 'search', w: 'find characters online datacat', go: '#/datacat' },
+  { kind: 'set', t: 'Browse Datacat', where: 'Build (red stop)', ic: 'search', w: 'find characters online datacat download android app card sites', go: '#/datacat' },
   // In a chat, ⋯ menu
   { kind: 'chat', t: 'Bonds', where: CHAT, ic: 'heart', w: 'relationship feelings trust affection', go: (id) => `#/bonds/${id}` },
   { kind: 'chat', t: 'World map', where: `${CHAT} › Where & when`, ic: 'mappin', w: 'places location where we are', go: (id) => `#/map/${id}` },
