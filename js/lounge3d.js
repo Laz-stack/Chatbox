@@ -173,7 +173,7 @@ export const GESTURE_KEYS = Object.keys(GESTURES);
 
 // Framings: where the camera sits for the Lounge home (whole figure, room around) and a room (closer).
 const VIEWS = {
-  home: { ty: (h) => h * 0.62, dist: 3.1, fov: 40 },
+  home: { ty: (h) => h - 0.12, dist: 2.3, fov: 40 },
   room: { ty: (h) => h - 0.3, dist: 2.1, fov: 40 },
 };
 

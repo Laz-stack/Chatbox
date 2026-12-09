@@ -145,7 +145,7 @@ export function loungeView({ home = false } = {}) {
     list
       .map(
         (c) =>
-          `<button type="button" class="lg-tile press${c.id === selId ? ' on' : ''}" data-id="${esc(c.id)}" style="--c:${colorOf(c)}" aria-pressed="${c.id === selId}" aria-label="${esc(storyName(c))}">${avatarTile(c, 56, { radius: 14 })}${c.id === main ? `<i class="lg-main" aria-hidden="true">${icon('pin', 12)}</i>` : ''}</button>`
+          `<button type="button" class="lg-tile press${c.id === selId ? ' on' : ''}" data-id="${esc(c.id)}" style="--c:${colorOf(c)}" aria-pressed="${c.id === selId}" aria-label="${esc(storyName(c))}">${c.lounge?.model && c.lounge.model !== 'own' ? `<img class="lg-face" src="lounge/models/${esc(c.lounge.model)}-face.webp" alt="" width="56" height="72">` : avatarTile(c, 56, { radius: 14 })}${c.id === main ? `<i class="lg-main" aria-hidden="true">${icon('pin', 12)}</i>` : ''}</button>`
       )
       .join('') + `<a class="lg-tile lg-add press" href="#/lounge/add" aria-label="Add a character">${icon('plus', 22)}</a>`;
   const html = `<div class="screen lg lg-home">
@@ -176,7 +176,7 @@ export function loungeView({ home = false } = {}) {
           b.classList.toggle('on', b.dataset.id === id);
           b.setAttribute('aria-pressed', String(b.dataset.id === id));
         });
-        root.style.setProperty('--c', colorOf(ch));
+        root.querySelector('.lg-home')?.style.setProperty('--c', colorOf(ch));
         $('#lgName').textContent = storyName(ch);
         $('#lgGoTx').textContent = `Go in to ${storyName(ch)}’s room`;
         const v = await visitOf(id);
@@ -235,6 +235,8 @@ function placeBar(stage, bar, host, up) {
   const top = parseFloat(getComputedStyle(bar).getPropertyValue('--top')) || 70;
   const x = Math.min(w - 12 - bw / 2, Math.max(12 + bw / 2, p.x));
   const y = Math.max(top + bar.offsetHeight, p.y);
+  // No room above her head: drop the tail rather than point at nothing.
+  bar.classList.toggle('no-tail', p.y < top + bar.offsetHeight - 4);
   bar.style.transform = `translate(${(x - bw / 2).toFixed(1)}px, ${(y - bar.offsetHeight).toFixed(1)}px)`;
   bar.style.setProperty('--tail', `${Math.min(bw - 22, Math.max(22, p.x - (x - bw / 2))).toFixed(1)}px`);
 }
@@ -293,7 +295,7 @@ export function loungeSetupView(editId = '') {
     </div>
     <h2 class="lg-h">Room</h2>
     <div class="lg-grid rooms" role="radiogroup" aria-label="Room">${ROOMS.map(([k, n]) => `<button type="button" role="radio" class="lg-pick-room press" data-k="${k}" aria-checked="${st.room === k}"><img src="lounge/rooms/${k}-s.jpg" alt="" width="320" height="160" loading="lazy"><span>${n}</span></button>`).join('')}</div>
-    <div class="lg-save"><button type="button" class="lg-cta press" id="lgSave">${editing ? 'Save' : 'Add to the Lounge'}</button></div>
+    <div class="lg-save sticky-cta"><button type="button" class="lg-cta press" id="lgSave">${editing ? 'Save' : 'Add to the Lounge'}</button></div>
     <p class="lg-fine">Models: VRoid sample characters (pixiv), free to use. Rooms: Poly Haven (CC0).</p>
   </div>`;
   return {
@@ -424,7 +426,7 @@ export function loungeRoomView(id, { fromMain = false } = {}) {
         const conn = connectionFor(ch);
         if (!conn) return toast('Add a connection first.', { action: 'Add', onAction: () => (location.hash = '#/connection/new') });
         busy = true;
-        root.classList.add('busy');
+        root.querySelector('.lg-room')?.classList.add('busy');
         const at = visit.messages.length;
         sayLine('');
         const chatLike = { id: 'lounge:' + id, characterId: id, messages: arrival ? [...visit.messages, { id: 'arr', role: 'user', alts: [arrival], alt: 0 }] : visit.messages, notes: [], summary: null };
@@ -459,7 +461,7 @@ export function loungeRoomView(id, { fromMain = false } = {}) {
         }
         ctl = null;
         busy = false;
-        root.classList.remove('busy');
+        root.querySelector('.lg-room')?.classList.remove('busy');
         if (dead) return;
         if (!text.trim()) {
           sayLine(error ? `*looks confused* (Couldn’t reach the AI: ${error.message || error})` : '…', { idle: true });
