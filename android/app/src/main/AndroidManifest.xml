@@ -26,7 +26,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Chatbox">
+        android:theme="@style/Theme.Chatbox"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
 
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
@@ -64,6 +65,20 @@
                 <data android:scheme="https" android:host="laz-stack.github.io" android:pathPrefix="/Chatbox" />
             </intent-filter>
         </activity>
+
+        <!-- Screens the TWA library opens itself. It switches ManageDataLauncherActivity on at the
+             first start, so leaving any of these out crashes the app. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://laz-stack.github.io/Chatbox/" />
+        </activity>
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" />
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Card sites in the app: catches each Download and sends the card to Chatbox's import.
              Chatbox opens it with chatbox://browse?url=… -->
