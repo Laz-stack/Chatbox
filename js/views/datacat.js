@@ -65,11 +65,14 @@ function pickFiles(root) {
 export async function sharedView() {
   let files = [];
   let link = '';
+  let info = '';
   try {
     const cache = await caches.open('chatbox-share');
     for (const req of await cache.keys()) {
       const res = await cache.match(req);
-      if (new URL(req.url).pathname.endsWith('/shared/link')) link = (await res.text()).trim();
+      const path = new URL(req.url).pathname;
+      if (path.endsWith('/shared/link')) link = (await res.text()).trim();
+      else if (path.endsWith('/shared/info')) info = (await res.text()).trim();
       else {
         const name = decodeURIComponent(res.headers.get('x-name') || 'card.png');
         files.push(new File([await res.blob()], name, { type: res.headers.get('content-type') || '' }));
@@ -87,7 +90,7 @@ export async function sharedView() {
       return;
     }
     location.replace('#/');
-    toast('Nothing came through. Share the downloaded card file (the PNG), not the page.');
+    toast(`Nothing came through. Share the downloaded card file, not the page.${info ? ` (Chatbox got: ${info})` : ''}`, { ms: 12000 });
   }, 0);
   return { html: `<div class="screen no-tab"><p class="dcb-wait">Opening the card…</p></div>`, depth: 2, mount() {} };
 }
