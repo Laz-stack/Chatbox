@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- Cards handed to Chatbox (CardHandoff). -->
     <cache-path name="cards" path="cards/" />
+    <!-- The launch splash image, which the TWA library hands to Chrome. Without this root the
+         app crashes on start. -->
+    <files-path name="twa_splash" path="twa_splash/" />
 </paths>
