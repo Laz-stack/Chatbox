@@ -22,7 +22,7 @@ import { toast, closeOverlays } from './ui.js';
 const app = document.getElementById('app');
 
 // Screens you open less often are loaded the first time you go to them.
-const LAZY = ['connections', 'prompts', 'fares', 'interchange', 'lore', 'chronicle', 'adventure', 'worldmap', 'frompicture', 'datacat', 'driftcheck'];
+const LAZY = ['lounge', 'connections', 'prompts', 'fares', 'interchange', 'lore', 'chronicle', 'adventure', 'worldmap', 'frompicture', 'datacat', 'driftcheck'];
 const view = (mod) =>
   import(`./views/${mod}.js`).catch((e) => {
     toast(navigator.onLine ? 'That screen didn’t load. Try again.' : 'That screen needs a connection the first time you open it.', { kind: 'err' });
@@ -34,6 +34,11 @@ const routes = [
   [/^#?\/?$/, () => platformView()],
   [/^#\/chat\/([^/]+)(?:\/m\/([^/]+))?$/, (id, m) => chatView(decodeURIComponent(id), m && decodeURIComponent(m))],
   [/^#\/lines(?:\/(\w+))?$/, (f) => (f ? linesView(f) : homeView('lines'))], // bare Lines = the old Platform home
+  [/^#\/lounge$/, async () => (await view('lounge')).loungeView()],
+  [/^#\/lounge\/home$/, async () => (await view('lounge')).loungeView({ home: true })],
+  [/^#\/lounge\/add(?:\?.*)?$/, async () => (await view('lounge')).loungeSetupView()],
+  [/^#\/lounge\/edit\/([^/?]+)$/, async (id) => (await view('lounge')).loungeSetupView(decodeURIComponent(id))],
+  [/^#\/lounge\/room\/([^/?]+)$/, async (id) => (await view('lounge')).loungeRoomView(decodeURIComponent(id))],
   [/^#\/fares$/, async () => (await view('fares')).faresView()],
   [/^#\/lore$/, async () => (await view('lore')).loreListView()],
   [/^#\/lore\/book\/(.+)$/, async (k) => (await view('lore')).loreBookView(k)],

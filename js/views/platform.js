@@ -22,6 +22,7 @@ export function platformView() {
   const html = `<div class="screen pf"><h1 class="vh">Platform</h1>
     <button type="button" class="pf-more press" id="pfMore" aria-haspopup="menu" aria-label="More: grid view, search and filters${filtersOn() ? ' (filters on)' : ''}">${icon('more', 22)}<em class="pf-dot" aria-hidden="true"${filtersOn() ? '' : ' hidden'}></em></button>
     <div class="pf-body" id="pfBody">${body()}</div>
+    <button type="button" class="pf-build press" id="pfBuild" data-build aria-haspopup="dialog" aria-label="Build: a new character, or import a card">${icon('plus', 24)}</button>
   </div>${tabbar('home')}`;
 
   let unBr = null;
@@ -34,14 +35,23 @@ export function platformView() {
     mount(root) {
       const holder = root.querySelector('#pfBody');
       const dot = root.querySelector('.pf-dot');
+      const fab = root.querySelector('#pfBuild');
+      // The Build + sits at the right end of the arrows row when there is one, else above the tab bar.
+      const placeFab = () => {
+        const rail = holder.querySelector('#bwRail');
+        if (rail) rail.append(fab);
+        else root.querySelector('.pf').append(fab);
+        fab.classList.toggle('in-rail', !!rail);
+      };
       const draw = () => {
         unBr?.();
         unBr = null;
+        root.querySelector('.pf').append(fab);
         holder.innerHTML = body();
         dot.hidden = !filtersOn();
         root.querySelector('#pfMore').setAttribute('aria-label', `More: grid view, search and filters${filtersOn() ? ' (filters on)' : ''}`);
         const items = browseEntries();
-        if (!holder.querySelector('.bw')) return;
+        if (!holder.querySelector('.bw')) return placeFab();
         unBr = mountBrowse(holder, items, {
           start: Math.max(0, items.findIndex((x) => x.id === seenId)),
           onMove: (it) => (seenId = it.id),
@@ -63,6 +73,7 @@ export function platformView() {
               },
             }),
         });
+        placeFab();
       };
       draw();
       holder.addEventListener('click', (e) => {

@@ -1,4 +1,4 @@
-import { S, activeConnection, saveSettings, savePersona, personaById, newPersona, savePersonaEntry, setDefaultPersona, deletePersona, snapshot, restore, saveCharacter, newChat, saveChat, isPersistent } from '../store.js';
+import { S, activeConnection, saveSettings, savePersona, personaById, newPersona, savePersonaEntry, setDefaultPersona, deletePersona, snapshot, restore, saveCharacter, newChat, saveChat, isPersistent, storyName } from '../store.js';
 import { syncSummary } from './sync.js';
 import { soundSheet } from './soundsheet.js';
 import { dimSheet, dimSummary } from '../dim.js';
@@ -202,6 +202,33 @@ function bindFind(root) {
 const notifyAllowed = () => 'Notification' in window && Notification.permission === 'granted';
 const short = (t) => String(t).split(' · ')[0]; // just the state: "Off", "Size 3"
 // A row with a switch; the explanation sits behind the small ?
+// The Lounge tab opens straight into one character's room, or on everyone (its home).
+const loungeMainOf = () => {
+  const c = S.settings.loungeMain && S.characters.find((x) => x.id === S.settings.loungeMain && x.lounge?.model);
+  return c || null;
+};
+const loungeSummary = () => (loungeMainOf() ? `${storyName(loungeMainOf())}’s room` : 'Everyone');
+function loungeSheet(onDone) {
+  const list = S.characters.filter((c) => c.lounge?.model && !c.hidden);
+  const cur = loungeMainOf()?.id || '';
+  const opt = (id, label, sub) => `<button type="button" role="radio" class="row press" data-id="${esc(id)}" aria-checked="${id === cur}"><span class="row-tx"><span class="row-t">${esc(label)}</span><span class="row-s">${esc(sub)}</span></span>${id === cur ? icon('check', 20) : ''}</button>`;
+  openSheet({
+    label: 'Lounge opens in',
+    html: `<h2 class="sheet-title">Lounge opens in</h2><p class="sheet-p">Pick a character and the Lounge tab takes you straight into their room. The back arrow there shows everyone.</p>
+      <div class="group" role="radiogroup" aria-label="Lounge opens in">${opt('', 'Everyone', 'The Lounge home, with everyone’s faces')}${list.map((c) => opt(c.id, `${storyName(c)}’s room`, 'Straight in')).join('')}</div>
+      ${list.length ? '' : '<p class="sheet-p">Nobody is in the Lounge yet. Add someone from the Lounge tab.</p>'}`,
+    onMount(sheet, close) {
+      sheet.querySelectorAll('[data-id]').forEach((b) =>
+        b.addEventListener('click', () => {
+          S.settings.loungeMain = b.dataset.id;
+          saveSettings();
+          onDone();
+          close();
+        })
+      );
+    },
+  });
+}
 const trow = (ic, label, id, on, desc) => `<div class="row"><span class="row-ic" style="background:var(--plate2);color:var(--cream)">${icon(ic, 19)}</span><span class="row-tx"><span class="row-t">${label}</span></span>${qbtn(label, desc)}${sw(id, on, label)}</div>`;
 
 export function settingsView() {
@@ -236,6 +263,8 @@ export function settingsView() {
         ? row({ id: 'voiceRow', ic: 'user', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Voice', sub: `<span id="voiceName">${esc(v?.name || 'Browser default')}</span>` })
         : ''
     )}
+    <h2 class="sec">Lounge</h2>
+    ${group(row({ id: 'loungeRow', ic: 'pin', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Lounge opens in', sub: `<span id="loungeSub">${esc(loungeSummary())}</span>` }))}
     <h2 class="sec">Content</h2>
     ${group(
       trow('shield', '18+ content', 'tAdult', S.settings.mature, 'Characters can write explicit adult scenes, if your AI provider allows them. Characters are always adults. When off, stories fade to black.')
@@ -263,6 +292,7 @@ export function settingsView() {
       dq.addEventListener('blur', () => setTimeout(() => !dq.value && (dBox.hidden = true), 150));
       root.querySelector('#aboutRow')?.addEventListener('click', () => openSheet({ label: 'About and privacy', html: `<h2 class="sheet-title">About and privacy</h2><div class="about-sheet">${root.querySelector('#aboutBox').innerHTML}</div>` }));
       root.querySelector('#soundRow')?.addEventListener('click', () => soundSheet());
+      root.querySelector('#loungeRow')?.addEventListener('click', () => loungeSheet(() => (root.querySelector('#loungeSub').textContent = loungeSummary())));
       root.querySelector('#dimRow')?.addEventListener('click', () => dimSheet({ onChange: () => (root.querySelector('#dimSub').textContent = short(dimSummary())) }));
       root.querySelector('#styleRow')?.addEventListener('click', () => replyStyleSheet(() => (root.querySelector('#styleSub').textContent = short(styleSummary()))));
       const tAdult = root.querySelector('#tAdult');

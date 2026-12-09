@@ -577,7 +577,9 @@ export async function deleteCharacter(id) {
   gone.forEach((cid) => S.chats.delete(cid));
   await Promise.all(gone.map((cid) => db.del('chat:' + cid)));
   S.interchanges.forEach((x) => (x.members = x.members.filter((m) => m !== id)));
-  await Promise.all([saveCharacters(), saveInterchanges(), db.del('chat:' + id)]);
+  // Their Lounge visit and own 3D model go too; the Lounge stops opening straight into them.
+  if (S.settings.loungeMain === id) (S.settings.loungeMain = ''), saveSettings();
+  await Promise.all([saveCharacters(), saveInterchanges(), db.del('chat:' + id), db.del('lounge:' + id), db.del('vrm:' + id)]);
 }
 
 export async function saveConnection(c) {

@@ -1,0 +1,9 @@
+Lounge assets
+
+Models (lounge/models): VRoid Project sample characters by pixiv Inc. — Sendagaya Shino, Sendagaya Shibu
+(AvatarSample_D), Vivi (AvatarSample_E), Vita (AvatarSample_F), Victoria Rubin (AvatarSample_G),
+Sakurada Fumiriya. VRoid Hub license embedded in each file: use by everyone, modification allowed,
+redistribution allowed, credit not required. Textures were downscaled to 1024 px for phones; nothing else changed.
+
+Rooms (lounge/rooms): Poly Haven HDRIs (CC0), tone-mapped to JPEG and downscaled:
+comfy_cafe, metro_noord, lythwood_room, hotel_room, reading_room, wooden_lounge. https://polyhaven.com
