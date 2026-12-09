@@ -16,7 +16,6 @@ import android.provider.MediaStore;
 
 import androidx.core.content.FileProvider;
 
-import com.google.androidbrowserhelper.trusted.LauncherActivity;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -146,7 +145,7 @@ final class CardHandoff {
                 for (File f : files) uris.add(FileProvider.getUriForFile(a, a.getString(R.string.provider_authority), f));
                 if (verified || webapk != null) {
                     Intent i = shareIntent(files, uris);
-                    if (verified) i.setClass(a, LauncherActivity.class);
+                    if (verified) i.setClass(a, ChatboxLauncherActivity.class);
                     else {
                         i.setPackage(webapk);
                         grant(a, webapk, uris);
@@ -233,7 +232,7 @@ final class CardHandoff {
                 saved++;
             } catch (IOException ignored) {}
         }
-        a.startActivity(new Intent(a, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        a.startActivity(new Intent(a, ChatboxLauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         return saved > 0
                 ? "Saved to Downloads. In Chatbox, open Datacat › Import the card I downloaded."
                 : "Couldn't save the card.";
