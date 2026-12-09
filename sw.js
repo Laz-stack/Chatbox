@@ -69,6 +69,7 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin !== self.location.origin) return; // AI APIs: leave alone
   if (/\/proxy(\/|$)/.test(url.pathname)) return; // local relay, never cache
+  if (url.pathname.includes('/download/')) return; // the Android app's APK: straight from the site
 
   e.respondWith(
     (async () => {
