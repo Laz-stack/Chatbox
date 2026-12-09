@@ -3,6 +3,8 @@
 // HTTP cache), so a reload always picks up a new deploy. The last good copy of
 // each file is kept so the app still opens when offline.
 const CACHE = 'chatbox-v1';
+// Lounge models and rooms never change once published (a new one gets a new name): keep them cache-first.
+const LOUNGE = 'chatbox-lounge';
 
 // Pages sends Cache-Control: max-age=600, which lets the browser's in-memory
 // cache reuse old files on reload without asking this worker. Re-label every
@@ -18,7 +20,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) if (key !== CACHE && key !== SHARE) await caches.delete(key);
+      for (const key of await caches.keys()) if (key !== CACHE && key !== SHARE && key !== LOUNGE) await caches.delete(key);
       await self.clients.claim();
     })()
   );
@@ -78,6 +80,19 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return; // AI APIs: leave alone
   if (/\/proxy(\/|$)/.test(url.pathname)) return; // local relay, never cache
   if (url.pathname.includes('/download/')) return; // the Android app's APK: straight from the site
+  if (/\/lounge\/(models|rooms)\//.test(url.pathname)) {
+    e.respondWith(
+      (async () => {
+        const cache = await caches.open(LOUNGE);
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) e.waitUntil(cache.put(req, res.clone()));
+        return res;
+      })()
+    );
+    return;
+  }
 
   e.respondWith(
     (async () => {
