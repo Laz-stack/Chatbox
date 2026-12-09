@@ -63,6 +63,7 @@ const routes = [
   [/^#\/scenes$/, () => scenesView()],
   [/^#\/datacat$/, async () => (await view('datacat')).datacatView()],
   [/^#\/shared$/, async () => (await view('datacat')).sharedView()], // Android Share › Chatbox (see sw.js)
+  [/^#\/take\?/, async () => (await view('datacat')).takeView()], // a card from the Android app's card browser (LocalCard.java)
   [/^#\/help\/([a-z]+)$/, async (id) => (await import('./help.js')).helpView(id)],
 ];
 
@@ -286,8 +287,8 @@ window.addEventListener('unhandledrejection', (e) => {
       q.delete('open');
       history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + to);
     }
-    // …and a card shared from Android (Share › Chatbox) goes on to its import review.
-    else if (location.hash && location.hash !== '#/' && location.hash !== '#/shared') history.replaceState(null, '', location.pathname + location.search + '#/');
+    // …and a card shared from Android (Share › Chatbox, or the app's card browser) goes on to its import review.
+    else if (location.hash && location.hash !== '#/' && location.hash !== '#/shared' && !location.hash.startsWith('#/take?')) history.replaceState(null, '', location.pathname + location.search + '#/');
   } catch {}
   try {
     await load();

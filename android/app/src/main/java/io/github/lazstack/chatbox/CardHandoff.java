@@ -135,30 +135,25 @@ final class CardHandoff {
 
     // ---------------------------------------------------------------- hand-over
 
-    /** Call off the main thread (it may check the website). Runs done on the main thread. */
+    /**
+     * Opens Chatbox at #/take, which fetches the files from this app (LocalCard). Chrome's own
+     * file sharing reached Chatbox empty, so it isn't used. Runs done on the main thread.
+     */
     static void deliver(Activity a, List<File> files, Done done) {
         if (files.isEmpty()) { a.runOnUiThread(() -> done.run("Nothing to import.")); return; }
-        boolean verified = verified(a);
-        String webapk = verified ? null : installedWebApp(a);
+        String url;
+        try {
+            url = LocalCard.serve(files);
+        } catch (Exception e) {
+            a.runOnUiThread(() -> done.run(saveToDownloads(a, files)));
+            return;
+        }
         a.runOnUiThread(() -> {
             try {
-                ArrayList<Uri> uris = new ArrayList<>();
-                for (File f : files) uris.add(FileProvider.getUriForFile(a, a.getString(R.string.provider_authority), f));
-                if (verified || webapk != null) {
-                    Intent i = shareIntent(files, uris);
-                    if (verified) i.setClass(a, ChatboxLauncherActivity.class);
-                    else {
-                        i.setPackage(webapk);
-                        grant(a, webapk, uris);
-                    }
-                    // Chrome reads the files for the website.
-                    for (String p : browsers(a)) grant(a, p, uris);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    a.startActivity(i);
-                    done.run(null);
-                    return;
-                }
-                done.run(saveToDownloads(a, files));
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url), a, ChatboxLauncherActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                a.startActivity(i);
+                done.run(null);
             } catch (Exception e) {
                 done.run("Couldn't open Chatbox: " + e.getMessage());
             }
