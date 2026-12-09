@@ -86,7 +86,8 @@ final class CardHandoff {
         name = safeName(name);
         String lower = name.toLowerCase(Locale.ROOT);
         boolean ok = kind.equals("png") ? lower.endsWith(".png")
-                : kind.equals("zip") ? lower.endsWith(".zip") || lower.endsWith(".charx")
+                // CHARX is a ZIP; as .zip, Android and Chrome both know its type.
+                : kind.equals("zip") ? lower.endsWith(".zip")
                 : lower.endsWith(".json");
         if (!ok) {
             int dot = name.lastIndexOf('.');

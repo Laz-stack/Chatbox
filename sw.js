@@ -36,11 +36,19 @@ async function takeShare(req) {
     const files = form.getAll('card').filter((f) => f && typeof f === 'object' && f.size > 0 && f.size <= 64 * 1024 * 1024).slice(0, 20);
     let i = 0;
     for (const f of files) await cache.put(new Request(`${scope}shared/${i++}`), new Response(f, { headers: { 'content-type': f.type || 'application/octet-stream', 'x-name': encodeURIComponent(f.name || 'card.png') } }));
+    // What arrived, so #/shared can say why when there's no card (Android app hand-over checks).
+    const seen = [];
+    for (const [k, v] of form.entries()) seen.push(typeof v === 'object' ? `${k}: file ${v.name || '?'} (${v.type || 'no type'}, ${v.size} bytes)` : `${k}: ${String(v).slice(0, 40)}`);
+    await cache.put(new Request(`${scope}shared/info`), new Response(seen.join('; ') || 'an empty form'));
     if (!files.length) {
       const link = String(form.get('url') || '').trim() || (String(form.get('text') || '').match(/https?:\/\/\S+/) || [''])[0];
       if (/^https?:\/\//.test(link)) await cache.put(new Request(`${scope}shared/link`), new Response(link.slice(0, 2000)));
     }
-  } catch {}
+  } catch (err) {
+    try {
+      await (await caches.open(SHARE)).put(new Request(`${scope}shared/info`), new Response(`couldn't read it (${err?.message || err})`));
+    } catch {}
+  }
   return Response.redirect(`${scope}#/shared`, 303);
 }
 

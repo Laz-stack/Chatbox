@@ -6,5 +6,5 @@
     <string name="launch_url">https://laz-stack.github.io/Chatbox/?source=twa</string>
     <string name="provider_authority">io.github.lazstack.chatbox.cards</string>
     <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://laz-stack.github.io\"}}]</string>
-    <string name="share_target" translatable="false">{\"action\": \"https://laz-stack.github.io/Chatbox/share-target\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"title\": \"title\", \"text\": \"text\", \"url\": \"url\", \"files\": [{\"name\": \"card\", \"accept\": [\"image/png\", \".png\", \"application/json\", \".json\", \"application/zip\", \".zip\", \".charx\"]}]}}</string>
+    <string name="share_target" translatable="false">{\"action\": \"https://laz-stack.github.io/Chatbox/share-target\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"title\": \"title\", \"text\": \"text\", \"url\": \"url\", \"files\": [{\"name\": \"card\", \"accept\": [\"image/png\", \"application/json\", \"application/zip\", \"application/octet-stream\", \"*/*\"]}]}}</string>
 </resources>
