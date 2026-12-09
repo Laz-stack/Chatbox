@@ -94,3 +94,33 @@ export async function sharedView() {
   }, 0);
   return { html: `<div class="screen no-tab"><p class="dcb-wait">Opening the card…</p></div>`, depth: 2, mount() {} };
 }
+
+// #/take?p=PORT&t=CODE&n=COUNT: the Chatbox Android app downloaded cards in its card browser and
+// is holding them for two minutes on this phone only (127.0.0.1), behind a one-time code. Fetch
+// them and open the import review.
+export async function takeView() {
+  const q = new URLSearchParams(location.hash.slice(location.hash.indexOf('?') + 1));
+  const port = Number(q.get('p'));
+  const code = String(q.get('t') || '');
+  const n = Math.min(20, Number(q.get('n')) || 1);
+  const files = [];
+  let why = '';
+  if (port > 0 && port < 65536 && /^[0-9a-f]{16,64}$/.test(code))
+    for (let i = 0; i < n; i++) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/card/${i}?t=${code}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`the app said ${res.status}`);
+        const name = decodeURIComponent(res.headers.get('x-name') || 'card.zip');
+        files.push(new File([await res.blob()], name, { type: res.headers.get('content-type') || '' }));
+      } catch (e) {
+        why = e?.message || String(e);
+      }
+    }
+  else why = 'the link was incomplete';
+  setTimeout(() => {
+    location.replace('#/');
+    if (files.length) return setTimeout(() => startImport(files), 0);
+    toast(`Couldn't get the card from the app (${why}). Download it again; if Chrome asks to allow access to devices on your network, tap Allow.`, { ms: 12000 });
+  }, 0);
+  return { html: `<div class="screen no-tab"><p class="dcb-wait">Opening the card…</p></div>`, depth: 2, mount() {} };
+}
