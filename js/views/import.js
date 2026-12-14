@@ -147,7 +147,7 @@ export function importView() {
         dispatchEvent(new CustomEvent('chatbox:imported', { detail: { files: pendingFiles } }));
         pendingFiles = [];
         location.hash = open || '#/lore';
-        setTimeout(() => toast(`${n ? `Imported ${n === 1 ? 'the card' : n + ' cards'}` : 'Imported'}${lore ? ` and ${lore} lore entries` : ''}.${imgFail.length ? ' Some pictures couldn’t be saved and will load from the web.' : ''}`, { ms: 6000 }), 450);
+        setTimeout(() => toast(`${n ? `Imported ${n === 1 ? 'the card' : n + ' cards'}` : 'Imported'}${lore ? ` and ${lore} lore entries` : ''}.${imgFail.length ? ' Some pictures couldn’t be saved and will load from the web.' : ''}`, { ms: imgFail.length ? 6000 : 2600 }), 450);
       });
     },
   };

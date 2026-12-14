@@ -1,6 +1,6 @@
 // Platform: the big Browse card (owner picks v49: Gallery, then the Poster layout).
 // Grid view, Search and Filters sit behind the ⋯. The old Platform home (Continue card, Departures, Logbook) is the Lines tab now.
-import { S, startNewChat, character, interchange } from '../store.js';
+import { S, startNewChat, character, interchange, activeConnection, saveSettings } from '../store.js';
 import { openCardPage, cardPageOf } from '../cardpage.js';
 import { tabbar, toast, openMenu, emptySign } from '../ui.js';
 import { icon } from '../icons.js';
@@ -21,6 +21,7 @@ export function platformView() {
   };
   const html = `<div class="screen pf"><h1 class="vh">Platform</h1>
     <button type="button" class="pf-more press" id="pfMore" aria-haspopup="menu" aria-label="More: grid view, search and filters${filtersOn() ? ' (filters on)' : ''}">${icon('more', 22)}<em class="pf-dot" aria-hidden="true"${filtersOn() ? '' : ' hidden'}></em></button>
+    ${activeConnection()?.provider === 'demo' && !S.settings.seenStart ? `<div class="pf-start" id="pfStart"><a class="press" href="#/connection/new"><b>Demo replies</b>Connect your AI ›</a><a class="press pf-guide" href="#/help/start">Guide</a><button type="button" class="press" id="pfStartX" aria-label="Hide this tip">${icon('x', 14)}</button></div>` : ''}
     <div class="pf-body" id="pfBody">${body()}</div>
     <button type="button" class="pf-build press" id="pfBuild" data-build aria-haspopup="dialog" aria-label="Build: a new character, or import a card">${icon('plus', 24)}</button>
   </div>${tabbar('home')}`;
@@ -76,6 +77,11 @@ export function platformView() {
         placeFab();
       };
       draw();
+      root.querySelector('#pfStartX')?.addEventListener('click', () => {
+        S.settings.seenStart = true;
+        saveSettings();
+        root.querySelector('#pfStart')?.remove();
+      });
       holder.addEventListener('click', (e) => {
         if (!e.target.closest('#pfReset')) return;
         resetFilters();

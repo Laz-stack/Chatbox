@@ -105,15 +105,20 @@ async function readError(res) {
     }
   } catch {}
   msg = String(msg || res.statusText || 'Request failed').slice(0, 300);
-  const hints = {
-    401: 'The API key was rejected. Check it in this connection.',
-    403: 'The provider refused this key or model.',
-    404: 'The model or URL was not found. Check the model name and base URL.',
-    429: 'Rate limit or credit limit reached. Wait a moment, or check your provider account.',
-    500: 'The provider had an internal error. Try again.',
-    529: 'The provider is overloaded. Try again shortly.',
-  };
-  return new ProviderError(msg, res.status, hints[res.status] || '');
+  // A plain headline; the provider's own words go underneath as the detail.
+  const plain = {
+    401: ['Your API key was rejected', 'Check the key in this connection.'],
+    403: ['The provider refused this request', 'This key may not have access to the model.'],
+    404: ['Model or address not found', 'Check the model name and base URL.'],
+    429: ['Rate or credit limit reached', 'Wait a moment, or check your provider account.'],
+    500: ['The provider had an error', 'Try again.'],
+    502: ['The provider had an error', 'Try again.'],
+    503: ['The provider is busy', 'Try again shortly.'],
+    529: ['The provider is busy', 'Try again shortly.'],
+  }[res.status];
+  const err = new ProviderError(plain ? plain[0] : msg, res.status, plain ? plain[1] : '');
+  if (plain) err.detail = msg;
+  return err;
 }
 
 // Server-Sent Events reader: yields the data payload of each event.
@@ -148,7 +153,7 @@ async function* sse(res) {
 // reports `cost`, the dollars it bills; a stopped OpenRouter reply has its cost looked up a few
 // seconds later and reported with `late: true`.
 export async function complete(conn, { system, messages, signal, onDelta = () => {}, stream = true, maxTokens, temperature, character, onUsage, onReasoning }) {
-  if (!conn) throw new ProviderError('No connection set up yet.', 0, 'Add a connection in Settings.');
+  if (!conn) throw new ProviderError('No connection set up yet.', 0, 'Add a connection in Depot › Connections.');
   const p = PROVIDERS[conn.provider];
   if (p.format === 'demo') return demoReply({ messages, signal, onDelta, character });
   if (!conn.model?.trim()) throw new ProviderError('This connection has no model name.', 0, 'Add a model name to the connection.');
@@ -382,7 +387,7 @@ async function demoReply({ messages, signal, onDelta, character }) {
   }
   // demoCalls makes Regenerate give a different line instead of repeating the same one.
   const [act, say] = DEMO_LINES[(n + demoCalls++) % DEMO_LINES.length];
-  const out = character?.demoText ? character.demoText(last) : `*${act}* "${say}"\n\n*(Demo reply. Add your API key in Settings to talk to ${character?.name || 'your character'} for real.)*`;
+  const out = character?.demoText ? character.demoText(last) : `*${act}* "${say}"`;
   const parts = out.split(/(\s+)/);
   let text = '';
   for (const part of parts) {

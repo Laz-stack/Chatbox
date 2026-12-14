@@ -162,5 +162,5 @@ export function demoScene(cast, last = '') {
     out = `At the far end, the connecting door rattles open. An old man with a fishing rod and a dented thermos steps through, shaking rain off his cap.\n\nOld Tomas: "Mind if I sit? The seats back there are soaked through."\n\n${a}: *scoots over at once* "Of course! Is that... soup?"`;
   else if (/skip ahead/i.test(last)) out = `Twenty minutes later.\n\nThe train has emptied out. Only the three of you are left, and the windows have fogged over completely.\n\n${a}: *draws a little face in the fog* "${sayA}"`;
   else out = `${NARR[k % NARR.length]}\n\n${a}: *${actA}* "${sayA}"\n\n${b}: *${actB}* "${sayB}"`;
-  return out + '\n\n*(Demo scene. Add your API key in Settings to play it for real.)*';
+  return out;
 }

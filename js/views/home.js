@@ -83,7 +83,7 @@ export function homeView(tab = 'home') {
 
   const html = `<div class="screen lh-screen">
     <div class="lh-top" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-      ${title2('Chatbox', 'Your lines tonight')}
+      ${title2('Lines', 'Your lines tonight')}
       <label class="ibtn press" title="Import a card, ZIP or lorebook" style="cursor:pointer">${icon('upload')}<span class="vh">Import a card, ZIP or lorebook</span><input type="file" accept=".zip,.png,.json,application/zip,image/png,application/json" id="homeCardIn" class="vh" multiple></label>
     </div>
     ${hero}${banner}

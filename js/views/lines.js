@@ -98,8 +98,10 @@ const badge = (c) => (!c.avatarImage && (c.preset === 'initial' || !c.preset) ? 
 // Swipe a row left to reveal Hide and Delete. kind: 'chat' (a row under Recent), 'char' or 'ix'
 // (a character or group under All). The buttons can't be reached until the row is open.
 // (Keyboard: the left arrow opens a row, Escape closes it.) A hidden item found by search offers Show.
-const sw = (row, kind, id, name, { hidden = false, group = false } = {}) =>
-  `<div class="sw" data-kind="${kind}" data-id="${esc(id)}" data-name="${esc(name)}"${group ? ' data-group="1"' : ''}><div class="sw-under"><button type="button" class="sw-h press" data-act="${hidden ? 'show' : 'hide'}" tabindex="-1">${icon(hidden ? 'eye' : 'eyeoff', 18)}${hidden ? 'Show' : 'Hide'}</button><button type="button" class="sw-d press" data-act="del" tabindex="-1">${icon('trash', 18)}Delete</button></div>${row}</div>`;
+// noDel: a character's header under Recent offers Hide only; deleting a whole character lives
+// under All and in the editor, not one swipe away in a list of chats.
+const sw = (row, kind, id, name, { hidden = false, group = false, noDel = false } = {}) =>
+  `<div class="sw" data-kind="${kind}" data-id="${esc(id)}" data-name="${esc(name)}"${group ? ' data-group="1"' : ''}><div class="sw-under${noDel ? ' one' : ''}"><button type="button" class="sw-h press" data-act="${hidden ? 'show' : 'hide'}" tabindex="-1">${icon(hidden ? 'eye' : 'eyeoff', 18)}${hidden ? 'Show' : 'Hide'}</button>${noDel ? '' : `<button type="button" class="sw-d press" data-act="del" tabindex="-1">${icon('trash', 18)}Delete</button>`}</div>${row}</div>`;
 // Hidden things fold away at the bottom of the list, each with Show.
 const hidRow = (kind, id, name, face, what) =>
   `<div class="hidrow">${face}<span class="hid-tx"><b>${esc(name)}</b><small>${what} · hidden</small></span><button type="button" class="hid-show press" data-show="${kind}:${esc(id)}" aria-label="Show ${esc(name)} again">Show</button></div>`;
@@ -158,7 +160,7 @@ function lineGroup({ c, ix, chats }) {
   const n = chats.length;
   const head = sw(
     `<a class="ix press ln-head" href="#/chat/${chats[0].id}" style="${vars}" aria-label="${esc(name)}, ${ix ? 'group' : 'character'}, ${n} chat${n === 1 ? '' : 's'}" aria-describedby="swHint">${ix ? groupAvatar(ix, 44) : badge(c)}<span class="row-tx"><span class="row-t">${esc(name)}</span><span class="row-s">${ix ? `${ix.mode === 'scene' ? 'Carriage' : 'Interchange'} · ${ix.people.map((p) => esc(p.name)).join(', ')}` : esc(cleanTagline(c.tagline, c.name) || 'No tagline')}</span></span><span class="ln-n${!ix && /^#fff/i.test(inkOn(c.line?.color || '#2EAA67')) ? ' light' : ''}" aria-hidden="true">${n}</span></a>`,
-    ix ? 'ix' : 'char', id, name, { group: !!ix }
+    ix ? 'ix' : 'char', id, name, { group: !!ix, noDel: true }
   );
   const who = ix ? ix.people[0] : c;
   const stations = chats
@@ -297,7 +299,7 @@ export function linesView(filter) {
 
   const html = `<div class="screen">
     <div class="d-top">
-      ${title2('All lines')}
+      ${title2({ recent: 'Recent', starred: 'Starred', narrators: 'Narrators', interchanges: 'Groups' }[filter] || 'All lines')}
       <span class="d-btns"><button type="button" class="rb2 press" id="lnSearchBtn" aria-controls="lnSearchBox" aria-label="Search lines and messages">${icon('search', 22)}</button>${filter === 'all' ? `<button type="button" class="rb2 press" id="lnFiltTop" aria-haspopup="dialog" aria-label="Filters${filterCount() ? `, ${filterCount()} active` : ''}">${icon('sliders', 22)}<em class="rb2-n"${filterCount() ? '' : ' hidden'}>${filterCount()}</em></button>` : ''}</span>
     </div>
     <label class="search" id="lnSearchBox" hidden>${icon('search', 20)}<input id="q" type="search" placeholder="Name, line or something they said" aria-label="Search lines and messages" autocomplete="off" enterkeyhint="search"></label>
@@ -305,7 +307,7 @@ export function linesView(filter) {
     <p class="vh" id="swHint">Left arrow: Hide and Delete for this row.</p>
     <p class="vh" id="cardHint">Long-press, or the left arrow: Hide and Delete.</p>
     <div id="results"><div class="blk-tight">${body()}</div></div>
-  </div>${tabbar(filter === 'recent' || filter === 'starred' ? 'lines' : 'home')}`;
+  </div>${tabbar('lines')}`;
 
   return {
     html,
@@ -526,6 +528,18 @@ function bindSwipes(box, redraw) {
     w.querySelectorAll('.sw-under button').forEach((b) => (b.tabIndex = on ? 0 : -1));
   };
   const closeAll = (except) => box.querySelectorAll('.sw.open').forEach((w) => w !== except && setOpen(w, false));
+  // The first time, the top row slides a little to show what's underneath, then back.
+  try {
+    const first = box.querySelector('.sw');
+    if (first && !localStorage.getItem('chatbox-swpeek') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      localStorage.setItem('chatbox-swpeek', '1');
+      const row = first.querySelector('.ix, .ln-stn');
+      setTimeout(() => {
+        first.classList.add('dragging');
+        row.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-72px)', offset: 0.4 }, { transform: 'translateX(-72px)', offset: 0.6 }, { transform: 'translateX(0)' }], { duration: 1400, easing: 'cubic-bezier(.16,1,.3,1)' }).finished.then(() => first.classList.remove('dragging'), () => first.classList.remove('dragging'));
+      }, 700);
+    }
+  } catch {}
   // A link would start the browser's own drag and cancel the swipe.
   box.addEventListener('dragstart', (e) => e.target.closest?.('.sw') && e.preventDefault());
   box.addEventListener('keydown', (e) => {
