@@ -98,11 +98,12 @@ export const BUBBLES = {
   forest: { label: 'Forest', bg: '#17291F', dark: true },
 };
 // Your own bubble.
+// Cream by default: yellow means "selected" in Signboard. The old "yellow" setting reads as cream.
 export const MY_BUBBLES = {
-  yellow: { label: 'Yellow (Signboard)', bg: '#FDCD15' },
-  cream: { label: 'Cream', bg: '#ECECEC' },
+  cream: { label: 'Cream (Signboard)', bg: '#ECECEC' },
   white: { label: 'White', bg: '#FFFFFF' },
   plate: { label: 'Charcoal', bg: '#262626', dark: true },
+  gold: { label: 'Yellow', bg: '#FDCD15' },
 };
 export const LAYOUTS = { bubbles: { label: 'Bubbles', note: 'Messages in bubbles' }, story: { label: 'Story', note: 'Narration as text, speech on a line' } };
 // The character's and narrator's text only (your own lines keep the standard look).
@@ -161,7 +162,7 @@ export const TEX_STRENGTH = [0, 0.3, 0.45, 0.6, 0.78, 0.95, 1.12, 1.3, 1.5, 1.75
 // Blend a colour toward the page, so text on a softer page is softer too.
 const mixHex = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * k + parseInt(b.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, '0')).join('');
 
-export const DEFAULT_TEXT = { mk: DEFAULT_MK, autoMark: true, tex: 'none', str: 2, texAll: true, holdTop: true, split: true, focus: true, book: true, upright: false, lh: 3, bold: 0, page: 'original', choices: true, names: true, whois: true, tags: true, bars: true, marker: true, side: 'normal', size: 3, font: 'archivo', dialogue: 'white', narration: 'soft', bubble: 'cream', me: 'yellow', layout: 'bubbles', width: 'wide', align: 'left', track: 'normal', para: 'normal' };
+export const DEFAULT_TEXT = { mk: DEFAULT_MK, autoMark: true, tex: 'none', str: 2, texAll: true, holdTop: true, split: true, focus: true, book: true, upright: false, lh: 3, bold: 0, page: 'original', choices: true, names: true, whois: true, tags: true, bars: true, marker: true, side: 'normal', size: 3, font: 'archivo', dialogue: 'white', narration: 'soft', bubble: 'cream', me: 'cream', layout: 'bubbles', width: 'wide', align: 'left', track: 'normal', para: 'normal' };
 export function textPrefs() {
   const t = { ...DEFAULT_TEXT, ...(S.settings.text || {}) };
   // Older settings used words; they become the nearest numbers.
@@ -172,6 +173,7 @@ export function textPrefs() {
   t.lh = num(t.lh, 1, 5, 3);
   t.str = num(t.str, 0, 10, 2);
   if (!TEXTURES[t.tex]) t.tex = 'none';
+  if (!MY_BUBBLES[t.me]) t.me = 'cream';
   t.mk = Object.fromEntries(Object.entries(DEFAULT_MK).map(([k, d]) => {
     const v = { ...d, ...(t.mk?.[k] || {}) };
     return [k, { on: !!v.on, c: MARK_COLOURS[v.c] ? v.c : d.c, k: num(v.k, 1, 5, d.k) }];
@@ -250,7 +252,7 @@ export function applyText(t = textPrefs()) {
   document.documentElement.classList.toggle('no-bars', t.bars === false); // the line beside each speaker's lines
   r.setProperty('--dlg-dark', (DIALOGUE[t.dialogue] || DIALOGUE.white).dark);
   const bub = BUBBLES[t.bubble] || BUBBLES.cream;
-  const me = MY_BUBBLES[t.me] || MY_BUBBLES.yellow;
+  const me = MY_BUBBLES[t.me] || MY_BUBBLES.cream;
   const root = document.documentElement.classList;
   // Speech inside the bubble: the dark-ground value on a dark bubble, else the light-ground one.
   r.setProperty('--dlg-cream', (DIALOGUE[t.dialogue] || DIALOGUE.white)[bub.dark ? 'dark' : 'cream']);

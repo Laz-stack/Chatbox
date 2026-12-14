@@ -198,7 +198,7 @@ export async function chatView(id, focusId = null) {
   const html = `<div class="chat" id="chat" style="--accent:${lineAccent(ch.line?.color)}"><h1 class="vh">${ix ? 'Group chat' : 'Chat with'}: ${esc(ch.name)}</h1>
     <header class="chat-head">
       ${ibtn('back', 'Back', { href: listBack() })}
-      <button type="button" class="chat-who press" id="whoBtn" aria-haspopup="dialog" aria-label="${esc(ch.name)}: chat details${chat.autoTr?.lang ? `, translating to ${esc(chat.autoTr.lang)}` : ''}">${ix ? groupAvatar(ix, 36) : avatarBullet(ch, 36, '', `head:${ch.id}`)}<span class="who-tx"><span class="who-n">${esc(ch.name)}</span><span class="who-s"><span class="who-meta" id="meta"><span class="dot${conn0?.provider === 'demo' ? ' demo' : ''}" id="connDot"></span><span class="ell" id="connName">${esc(connText(conn0))}</span><span id="tokPill" ${S.settings.showCounter ? '' : 'hidden'}>· <span class="num" id="tokN">…</span> tok</span><span id="noteWrap" ${!ix && chat.notes.length ? '' : 'hidden'}>· ${icon('pin', 12)}<span id="noteN">${chat.notes.length}</span></span></span><span class="tr-tag" id="trTag" ${chat.autoTr?.lang ? '' : 'hidden'} title="Translating new replies">${esc(langCode(chat.autoTr?.lang))}</span><span id="status" hidden></span></span></span></button>
+      <button type="button" class="chat-who press" id="whoBtn" aria-haspopup="dialog" aria-label="${esc(ch.name)}: chat details${chat.autoTr?.lang ? `, translating to ${esc(chat.autoTr.lang)}` : ''}">${ix ? groupAvatar(ix, 36) : avatarBullet(ch, 36, '', `head:${ch.id}`)}<span class="who-tx"><span class="who-n">${esc(ch.name)}</span><span class="who-s"><span class="who-meta" id="meta"><span class="dot${conn0?.provider === 'demo' ? ' demo' : ''}" id="connDot"></span><span class="ell" id="connName">${esc(connText(conn0))}</span><span id="tokPill" ${S.settings.showCounter ? '' : 'hidden'}>· <span class="num" id="tokN">…</span> tokens</span><span id="noteWrap" ${!ix && chat.notes.length ? '' : 'hidden'}>· ${icon('pin', 12)}<span id="noteN">${chat.notes.length}</span></span></span><span class="tr-tag" id="trTag" ${chat.autoTr?.lang ? '' : 'hidden'} title="Translating new replies">${esc(langCode(chat.autoTr?.lang))}</span><span id="status" hidden></span></span></span></button>
       <button type="button" class="ck-chip press num" id="clockBtn" ${clockOn(chat) ? '' : 'hidden'} aria-haspopup="dialog" aria-label="Story time">${clockOn(chat) ? chipText(chat.clock) : ''}</button>
       <button type="button" class="snd-btn press" id="sndBtn" hidden aria-haspopup="dialog" aria-label="Sound"><span class="snd-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
       ${ibtn('more', 'Chat options', { id: 'moreBtn' })}
@@ -504,7 +504,7 @@ export async function chatView(id, focusId = null) {
       } else if (!chat.messages.length)
         h = ix
           ? `<div class="empty">${ix.scene?.trim() ? `<b class="ix-scene">${esc(ix.scene.trim())}</b>` : ''}${esc(ix.people.map((p) => p.name).join(' and '))} are here. Say something, and pick who answers below.</div>`
-          : `<div class="empty">Say hello to ${esc(ch.name)}. Wrap actions in *asterisks*.</div>`;
+          : `<div class="empty">${ch.tagline?.trim() ? `<b class="ix-scene">${esc(ch.tagline.trim())}</b>` : ''}Say hello to ${esc(ch.name)}. Wrap actions in *asterisks*, or tap <b>Write for me</b>.</div>`;
       log.innerHTML = h;
       placeChapters();
       renderChips();
@@ -907,9 +907,14 @@ export async function chatView(id, focusId = null) {
       if (scroll) toBottom(true);
     }
     const writeChip = () => `<button type="button" class="press" data-chip="write">${icon('edit', 16)}Write for me</button>`;
+    // The chat menu again at the end of the chips, in thumb reach.
+    const moreChip = () => `<button type="button" class="press chip-more" data-chip="more" aria-label="Chat options">${icon('more', 18)}</button>`;
     const twistChip = () => `<button type="button" class="press" data-chip="twist">${icon('dice', 16)}Twist</button>`;
     function renderChips() {
       setOffer();
+      // Demo replies are canned: say so under the last reply, not inside the character's bubble.
+      log.querySelector('.demo-note')?.remove();
+      if (!busy && !scene && chat.messages[chat.messages.length - 1]?.role === 'assistant' && connectionFor(ix ? null : ch)?.provider === 'demo') log.insertAdjacentHTML('beforeend', `<a class="demo-note press" href="#/connection/new">Demo reply · Connect your AI ›</a>`);
       // While a reply is being written the chips stay in place, disabled, so nothing jumps.
       chips.classList.toggle('wait', busy);
       if (busy) return chips.querySelectorAll('button').forEach((b) => (b.disabled = true));
@@ -919,19 +924,20 @@ export async function chatView(id, focusId = null) {
         if (last?.role === 'user' && (!last.dir || last.dir === 'travel' || last.dir === 'time' || last.dir === 'twist' || last.dir === 'game')) h += `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get the scene</button>`;
         // After a reply, the reply's own actions come first; the steering choices follow the separator.
         if (last?.role === 'assistant' && !last.first) h += `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>${writeChip()}${twistChip()}<span class="chip-sep" aria-hidden="true"></span>`;
-        h += Object.entries(STEER).map(([k, s]) => `<button type="button" class="press" data-steer="${k}">${icon(s.icon, 16)}${s.label}</button>`).join('');
+        h += Object.entries(STEER).map(([k, s]) => `<button type="button" class="press" data-steer="${k}">${icon(s.icon, 16)}${s.label}</button>`).join('') + moreChip();
         chips.innerHTML = h;
         chips.scrollLeft = 0;
         overChips();
         return;
       }
-      if (last?.role === 'assistant' && last.first) h = writeChip();
+      if ((last?.role === 'assistant' && last.first) || (!last && !ix)) h = writeChip();
       if (last?.role === 'assistant' && !last.first) {
         h = `<button type="button" class="press" data-chip="regen">${icon('refresh', 16)}Regenerate</button><button type="button" class="press" data-chip="continue">${icon('chev', 16)}Continue</button>` + writeChip() + twistChip();
         if (ix) h += `<button type="button" class="press" data-chip="reply">${icon('chev', 16)}${!isMode(chat.next) ? esc(speakerOf({ speaker: chat.next }).name) + ' speaks' : 'Next line'}</button>`;
       }
       else if (last?.role === 'user') h = `<button type="button" class="press" data-chip="reply">${icon('refresh', 16)}Get a reply</button>`;
       if (ix && !scene && chat.messages.length) h = `<button type="button" class="press chip-watch" data-chip="watch">${icon('talk', 16)}Watch them</button>` + h;
+      h += moreChip();
       chips.innerHTML = h;
       overChips();
     }
@@ -1484,7 +1490,7 @@ export async function chatView(id, focusId = null) {
       const retry = mode === 'continue' ? 'continue' : chat.messages[chat.messages.length - 1]?.role === 'user' ? 'reply' : 'regen';
       log.insertAdjacentHTML(
         'beforeend',
-        `<div class="err" role="alert"><b>${esc(e.message || 'Something went wrong.')}</b>${e.hint ? `<p>${esc(e.hint)}</p>` : '<p></p>'}<div class="acts"><button type="button" class="pill press" data-chip="${retry}">${icon('refresh', 15)}Try again</button><a class="pill press" href="#/connections">${icon('link', 15)}Connections</a></div></div>`
+        `<div class="err" role="alert"><b>${esc(e.message || 'Something went wrong.')}</b>${e.hint ? `<p>${esc(e.hint)}</p>` : '<p></p>'}${e.detail ? `<p class="err-detail">${esc(e.detail)}</p>` : ''}<div class="acts"><button type="button" class="pill press" data-chip="${retry}">${icon('refresh', 15)}Try again</button><a class="pill press" href="#/connections">${icon('link', 15)}Connections</a></div></div>`
       );
       chips.innerHTML = '';
       toBottom(true);
@@ -1684,6 +1690,8 @@ export async function chatView(id, focusId = null) {
       const dr = root.querySelector('#actDrawer');
       const dim = root.querySelector('#actDim');
       dr.innerHTML = drawerHTML(o);
+      // One or two tiles: a short drawer and a light dim, not the whole chat blurred.
+      root.querySelector('#chat').classList.toggle('act-few', dr.querySelectorAll('.act-tile').length <= 2);
       dim.hidden = false;
       dr.hidden = false;
       void dr.offsetWidth;
@@ -3207,24 +3215,29 @@ export async function chatView(id, focusId = null) {
       openMenu(
         el.querySelector('.bubble'),
         [
+          // The everyday few first; the rest one tap further under More.
           { icon: 'edit', label: 'Edit message', on: () => editMessage(i) },
           { icon: 'copy', label: 'Copy', on: () => copyText(textOf(m)).then(() => toast('Copied')) },
-          ...(ttsSupported ? [{ icon: 'speaker', label: 'Read aloud', on: () => (m.role === 'assistant' ? speakReply(m) : speak(textOf(m))) }] : []),
-          { icon: 'talk', label: trOf(m) ? (m.trOn ? 'Translated…' : 'Translation…') : 'Translate…', on: () => translateMenu(el, m, i) },
-          ...(m.role === 'assistant' ? [{ icon: 'book', label: 'Read as book', on: () => readBook(i) }] : []),
+          ...(m.role === 'assistant' ? [{ icon: 'refresh', label: 'Rewrite…', on: () => rewriteSheet(i) }] : []),
           // One "Save…" row: star it to the Logbook, bookmark it, or pin it to the notes the AI keeps.
           { icon: 'star', label: m.star || m.quotes?.length || markOf(m) ? 'Saved…' : 'Save…', on: () => saveMenu(el, m, i, lines) },
-          { group: 'Story' },
-          ...(m.role === 'assistant' ? [{ icon: 'refresh', label: 'Rewrite…', on: () => rewriteSheet(i) }] : []),
-          ...(m.role === 'assistant' && m.alts.length > 1 && !m.first ? [{ icon: 'layers', label: `Compare versions (${m.alts.length})`, on: () => compareSheet(i) }] : []),
-          ...(m.role === 'assistant' ? [{ icon: 'image', label: 'Picture this', on: () => pictureSheet(m) }] : []),
-          { icon: 'route', label: 'Station or chapter…', on: () => markMenu(el, m, i) },
-          ...(ix ? [] : [{ icon: 'branch', label: 'Branch from here', on: () => branch(i) }]),
+          { icon: 'more', label: 'More…', on: () => moreMenu(el, m, i) },
           '-',
           { icon: 'trash', label: 'Delete', danger: true, on: () => remove(i) },
         ],
         { onClose: () => (el.classList.remove('lifted'), (menuOpen = false)), spotlight: el.querySelector('.bubble') }
       );
+    }
+    function moreMenu(el, m, i) {
+      subMenu(el, [
+        ...(ttsSupported ? [{ icon: 'speaker', label: 'Read aloud', on: () => (m.role === 'assistant' ? speakReply(m) : speak(textOf(m))) }] : []),
+        { icon: 'talk', label: trOf(m) ? (m.trOn ? 'Translated…' : 'Translation…') : 'Translate…', on: () => translateMenu(el, m, i) },
+        ...(m.role === 'assistant' ? [{ icon: 'book', label: 'Read as book', on: () => readBook(i) }] : []),
+        ...(m.role === 'assistant' && m.alts.length > 1 && !m.first ? [{ icon: 'layers', label: `Compare versions (${m.alts.length})`, on: () => compareSheet(i) }] : []),
+        ...(m.role === 'assistant' ? [{ icon: 'image', label: 'Picture this', on: () => pictureSheet(m) }] : []),
+        { icon: 'route', label: 'Station or chapter…', on: () => markMenu(el, m, i) },
+        ...(ix ? [] : [{ icon: 'branch', label: 'Branch from here', on: () => branch(i) }]),
+      ]);
     }
     // Translate: a reply or your own line into another language, with the original one tap away.
     function translateMenu(el, m, i) {
@@ -3835,7 +3848,7 @@ export async function chatView(id, focusId = null) {
           close();
           if (x === '#') html += `<div class="cm-grp" role="group" aria-label="Chat reset" style="margin-top:18px">`;
           else {
-            html += `<details class="cm-acc"><summary class="cm-sum"><b>${esc(x.slice(1))}</b><em>${counts[x] || ''}</em><span class="cm-chv" aria-hidden="true">${icon('chev', 16)}</span></summary><div class="cm-grp" role="group" aria-label="${esc(x.slice(1))}">`;
+            html += `<details class="cm-acc" data-acc="${esc(x.slice(1))}"${x.slice(1) === lastGroup() ? ' open' : ''}><summary class="cm-sum"><b>${esc(x.slice(1))}</b><em>${counts[x] || ''}</em><span class="cm-chv" aria-hidden="true">${icon('chev', 16)}</span></summary><div class="cm-grp" role="group" aria-label="${esc(x.slice(1))}">`;
             firstBar = false;
           }
           open = true;
@@ -3877,9 +3890,19 @@ export async function chatView(id, focusId = null) {
             close();
             setTimeout(() => x.on(), 60);
           });
+          // The group you opened last opens again next time.
+          s.addEventListener('toggle', (e) => {
+            const d = e.target.closest?.('details[data-acc]');
+            if (d?.open) {
+              try { localStorage.setItem('chatbox-cm-open', d.dataset.acc); } catch {}
+            }
+          }, true);
           setTimeout(focusFirst, 80);
         },
       });
+    }
+    function lastGroup() {
+      try { return localStorage.getItem('chatbox-cm-open') || 'This chat'; } catch { return 'This chat'; }
     }
     // The ⋯ menu (Station board): a sheet from the bottom with the four most-used actions as big buttons,
     // then everything else in labelled groups. '#Name' starts a group; quick items become the buttons.
@@ -3977,8 +4000,11 @@ export async function chatView(id, focusId = null) {
     const menuRows = () => [
         { quick: true, icon: 'card', label: 'Card page', on: openCard },
         { quick: true, icon: 'search', label: 'Find', on: openFind },
-        { quick: true, icon: 'bell', label: 'Sound', on: () => soundSheet({ chat, ch, ix, onChange: updSnd }) },
-        { quick: true, icon: 'sliders', label: 'Text', on: textSheet },
+        // Sound and voice in one place: ambience and music, then reading aloud and voices.
+        ttsSupported
+          ? { quick: true, icon: 'bell', label: 'Sound', nav: () => { const [v] = voiceRow().nav(); return [[v[0], { icon: 'bell', label: 'Ambience and music', sub: 'Background sound for this chat', on: () => soundSheet({ chat, ch, ix, onChange: updSnd }) }, ...v.slice(1)], { title: 'Sound and voice' }]; } }
+          : { quick: true, icon: 'bell', label: 'Sound', on: () => soundSheet({ chat, ch, ix, onChange: updSnd }) },
+        { quick: true, icon: 'sliders', label: 'Reading', on: textSheet },
         '#This chat',
         ...(ix
           ? [
@@ -3999,7 +4025,6 @@ export async function chatView(id, focusId = null) {
         { icon: 'layers', label: scenesOf(chat).length ? `Scenes (${scenesOf(chat).length})` : 'Scenes', on: () => scenesSheet(chat, { title: ch.name }) },
         { icon: 'receipt', label: 'Final prompt', on: () => (location.hash = `#/final/${encodeURIComponent(chat.id)}`) },
         '#More',
-        ...(ttsSupported ? [voiceRow()] : []),
         { icon: 'asterisk', label: 'Reply style', on: () => replyStyleSheet(() => updateTokens()) },
         { icon: 'talk', label: chat.autoTr?.lang ? `Translate: ${chat.autoTr.lang}` : 'Translate this chat', sub: 'New replies in your language', on: translateChatSheet },
         { icon: 'download', label: 'Export…', sub: ix ? 'This chat as a story' : 'As a story, or the character card', on: exportSheet },
@@ -4446,6 +4471,7 @@ export async function chatView(id, focusId = null) {
       if (st) return steer(st.dataset.steer);
       const b = e.target.closest('[data-chip]');
       if (!b || busy) return;
+      if (b.dataset.chip === 'more') return mainMenu();
       if (b.dataset.chip === 'write') return writeForMe();
       if (b.dataset.chip === 'twist') return openTwist();
       if (b.dataset.chip === 'watch') return watchSheet();
@@ -4463,7 +4489,7 @@ export async function chatView(id, focusId = null) {
           ${ix ? `<p class="info-lbl">${scene ? 'On board' : 'In this interchange'}</p><div class="aboard" id="aboard" role="group" aria-label="On board"></div>` : ''}
           <div class="info-list">
             ${linkRow(ix ? `#/interchange/${ix.id}` : `#/edit/${ch.id}`, 'card', ix ? (scene ? 'Edit carriage' : 'Edit interchange') : 'Edit character', ix ? 'Picture, cast, world and scene' : 'Sheet, picture and first message')}
-            ${cp ? `<button type="button" class="info-row press" id="cardPg"><span class="row-ic">${icon('book', 18)}</span><span class="row-tx"><span class="row-t">Card page</span><span class="row-s">${cp.made ? 'Description, scenario and intros' : 'The creator’s write-up, pictures and notes'}</span></span></button>` : ''}
+            ${cp ? `<button type="button" class="info-row press" id="cardPg"><span class="row-ic">${icon('book', 18)}</span><span class="row-tx"><span class="row-t">Card page</span><span class="row-s">${cp.made ? 'Description, scenario and intros' : 'The creator’s write-up, pictures and notes'}</span></span><span class="row-chev">${icon('chev', 18)}</span></button>` : ''}
             ${!ix && ch.avatarImage ? `<button type="button" class="info-row press" id="viewPic"><span class="row-ic">${icon('image', 18)}</span><span class="row-tx"><span class="row-t">View picture</span><span class="row-s">The whole card picture</span></span></button>` : ''}
             ${linkRow('#/connections', 'link', esc(connText(c)), 'Connection · tap to switch')}
             ${linkRow(`#/final/${chat.id}`, 'layers', `${root.querySelector('#tokN').textContent} tokens`, 'Sent with the next reply · see the final prompt')}

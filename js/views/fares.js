@@ -5,6 +5,7 @@
 // or what OpenRouter reported for a picture.
 import { S, saveSettings, monthKey, faresMonth, costOf, character, connection, interchange } from '../store.js';
 import { picPrefs } from '../pictures.js';
+import { loadPrices, priceOf } from '../prices.js';
 import { JOBS } from '../helper.js';
 import { esc, fmtNum, inkOn, reducedMotion, EASE_OUT, flyFrames, takeOver, snapBack } from '../util.js';
 import { title2, qbtn, tabbar, avatarBullet, icon, openSheet, toast, groupAvatar } from '../ui.js';
@@ -60,13 +61,13 @@ export function faresView() {
   const provs = new Set(S.connections.map((c) => c.provider));
   const footnote = [
     provs.has('openrouter') ? 'With OpenRouter, each cost is what OpenRouter actually charged.' : '',
-    [...provs].some((p) => p !== 'openrouter' && p !== 'demo') ? `For ${provs.has('openrouter') ? 'other' : 'your'} connections it’s worked out from the prices you set in the connection’s More options, so treat it as an estimate.` : '',
+    [...provs].some((p) => p !== 'openrouter' && p !== 'demo') ? `For ${provs.has('openrouter') ? 'other' : 'your'} connections it’s worked out from OpenRouter’s listed price for the same model (or the prices you set in the connection’s More options), so treat it as an estimate.` : '',
     pics.length ? 'Pictures use your price per picture.' : '',
   ].filter(Boolean).join(' ');
   const tag = (c) => (c.est ? ' · est.' : '') + (c.unpriced && c.cost != null ? ' · some unpriced' : '');
   const val = (c) => (c.cost == null ? setPrice(c.id) : money(c.cost));
   const srcNote = (rows) =>
-    (rows.some((c) => c.reported) ? `<div class="rc-note rc-src">Costs as reported by OpenRouter for each request${rows.some((c) => c.est) ? '; est. is worked out from the prices typed on a connection' : ''}.</div>` : rows.some((c) => c.est) ? `<div class="rc-note rc-src">Worked out from the prices typed on each connection.</div>` : '');
+    (rows.some((c) => c.reported) ? `<div class="rc-note rc-src">Costs as reported by OpenRouter for each request${rows.some((c) => c.est) ? '; est. is worked out from OpenRouter’s listed price for the model' : ''}.</div>` : rows.some((c) => c.est) ? `<div class="rc-note rc-src">Estimated from OpenRouter’s listed price for each model.</div>` : '');
   const head = (kind) => `<div class="rc-h"><b>CHATBOX FARES${kind ? ' · ' + kind : ''}</b><span class="num">1–${now.getDate()} ${monthName}</span></div>`;
   const budgetBlock =
     budget != null
@@ -77,8 +78,8 @@ export function faresView() {
          <div class="rc-note">Resets in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}</div>`
       : `<button type="button" class="rc-budget press" data-budget>${icon('plus', 18)}Set a monthly budget</button>`;
   const totals = (total, unpriced, note) =>
-    `<div class="rc-r tot"><span>Total${unpriced ? `<small>${note}</small>` : ''}</span><span class="num">${money(total)}</span></div>
-     <div class="rc-r"><span>All papers</span><span class="num">${money(all)}</span></div>`;
+    `<div class="rc-r tot"><span>Total${unpriced ? `<small>${note}</small>` : ''}</span><span class="num">${unpriced && !total ? 'Unpriced' : money(total)}</span></div>
+     <div class="rc-r"><span>All receipts</span><span class="num">${money(all)}</span></div>`;
 
   const paper = {
     replies: () =>
@@ -86,7 +87,7 @@ export function faresView() {
       (conns.length
         ? conns.map((c) => `<div class="rc-r"><span>${esc(c.name)}<small>${esc(c.model || '')} · ${fmtNum(c.tok)} tokens · ${c.rides} ${c.rides === 1 ? 'reply' : 'replies'}${tag(c)}</small></span><span class="num">${val(c)}</span></div>`).join('')
         : `<div class="rc-r rc-none"><span>No journeys yet</span></div>`) +
-      totals(repliesTotal, repliesUnpriced, 'Tokens without a price are not counted') +
+      totals(repliesTotal, repliesUnpriced, 'Models OpenRouter doesn’t list aren’t counted') +
       srcNote(conns) +
       budgetBlock,
     scenes: () =>
@@ -123,12 +124,12 @@ export function faresView() {
           let cost = 0;
           let est = false;
           for (const [cid, t] of Object.entries(l.byConn || {})) {
-            const v = costOf(t, cid);
+            const v = costOf({ ...t, model: mo.conns[cid]?.model }, cid);
             est ||= v.est;
             if (v.cost == null || v.unpriced) cost = null;
             else if (cost != null) cost += v.cost;
           }
-          return { c, val: l.in + l.out, label: cost == null ? fmtNum(l.in + l.out) + ' tok' : money(cost) + (est ? ' est.' : '') };
+          return { c, val: l.in + l.out, label: cost == null ? fmtNum(l.in + l.out) + ' tokens' : money(cost) + (est ? ' est.' : '') };
         })
         .filter(Boolean);
       return { title: 'Busiest lines', rows };
@@ -206,7 +207,6 @@ export function faresView() {
   };
 
   const order = (top) => [0, 1, 2].map((k) => PAPERS[(top + k) % 3]);
-  const hint = (top) => `Swipe the receipt for ${PAPERS[(top + 1) % 3][1]}`;
   const stackHTML = (top) => {
     const [a, b, c] = order(top);
     // The paper right under the top one already holds the next receipt, so a drag reveals it.
@@ -219,7 +219,7 @@ export function faresView() {
     ${title2('Fares', 'Your receipt')}
     <div class="rc-chips" role="tablist" aria-label="Receipts">${chips(lastTop)}</div>
     <div class="rc-wrap"><div class="rc-stack" id="rcStack">${stackHTML(lastTop)}</div></div>
-    <p class="rc-hint" id="rcHint">${hint(lastTop)}</p>
+
     ${histHTML()}
     <div id="rcBusy">${busyHTML(PAPERS[lastTop][0])}</div>
     ${footnote ? `<p class="fhint" style="margin-top:18px">${footnote}</p>` : ''}
@@ -229,6 +229,11 @@ export function faresView() {
     html,
     depth: 0,
     mount(root) {
+      // Prices come from OpenRouter's model list; the first time it arrives, redraw with dollars.
+      const hadPrices = Object.values(mo.conns).some((c) => priceOf(c.model));
+      loadPrices().then((ok) => {
+        if (ok && !hadPrices && root.isConnected && location.hash.startsWith('#/fares') && Object.values(mo.conns).some((c) => priceOf(c.model))) dispatchEvent(new HashChangeEvent('hashchange'));
+      });
       const stack = root.querySelector('#rcStack');
       const tabs = root.querySelector('.rc-chips');
       let top = lastTop;
@@ -268,7 +273,7 @@ export function faresView() {
         neu.animate(quiet ? [{ opacity: 0.4 }, { opacity: 1 }] : [{ transform: 'translateY(12px) scaleX(.96)', filter: 'brightness(.88)' }, { transform: 'none', filter: 'none' }], { duration: quiet ? 150 : 320, easing: EASE_OUT });
         tabs.innerHTML = chips(to);
         root.querySelector('#rcBusy').innerHTML = busyHTML(PAPERS[to][0]);
-        root.querySelector('#rcHint').textContent = hint(to);
+
         bindDrag();
       }
 

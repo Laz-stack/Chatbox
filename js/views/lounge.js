@@ -295,13 +295,20 @@ export function loungeSetupView(editId = '') {
     </div>
     <h2 class="lg-h">Room</h2>
     <div class="lg-grid rooms" role="radiogroup" aria-label="Room">${ROOMS.map(([k, n]) => `<button type="button" role="radio" class="lg-pick-room press" data-k="${k}" aria-checked="${st.room === k}"><img src="lounge/rooms/${k}-s.jpg" alt="" width="320" height="160" loading="lazy"><span>${n}</span></button>`).join('')}</div>
-    <div class="lg-save sticky-cta"><button type="button" class="lg-cta press" id="lgSave">${editing ? 'Save' : 'Add to the Lounge'}</button></div>
+    <div class="lg-save sticky-cta"><span class="lg-sum" id="lgSum" aria-live="polite"></span><button type="button" class="lg-cta press" id="lgSave">${editing ? 'Save' : 'Add to the Lounge'}</button></div>
     <p class="lg-fine">Models: VRoid sample characters (pixiv), free to use. Rooms: Poly Haven (CC0).</p>
   </div>`;
   return {
     html,
     depth: 1,
     mount(root) {
+      // What you're about to add, on the bar with the button, so the Room choice is never missed.
+      const sum = () => {
+        const who = character(st.id);
+        const m = st.model === 'own' ? 'Own model' : MODELS.find(([k]) => k === st.model)?.[1];
+        const r = ROOMS.find(([k]) => k === st.room)?.[1];
+        root.querySelector('#lgSum').textContent = [who && storyName(who), m, r].filter(Boolean).join(' · ');
+      };
       const pick = (sel, key, attr) =>
         root.querySelectorAll(sel).forEach((b) =>
           b.addEventListener('click', (e) => {
@@ -309,8 +316,10 @@ export function loungeSetupView(editId = '') {
             if (b.tagName === 'LABEL' && e.target.id === 'lgFile') return;
             st[key] = b.dataset[attr];
             root.querySelectorAll(sel).forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+            sum();
           })
         );
+      sum();
       pick('.lg-pick-who', 'id', 'id');
       pick('.lg-pick-model', 'model', 'k');
       pick('.lg-pick-room', 'room', 'k');
@@ -325,6 +334,7 @@ export function loungeSetupView(editId = '') {
         st.model = 'own';
         root.querySelector('#lgFileName').textContent = f.name;
         root.querySelectorAll('.lg-pick-model').forEach((x) => x.setAttribute('aria-checked', String(x === own)));
+        sum();
       });
       root.querySelector('#lgSave').addEventListener('click', async () => {
         const ch = character(st.id);
@@ -355,7 +365,7 @@ export function loungeRoomView(id, { fromMain = false } = {}) {
     <div class="lg-bar" id="lgBar" hidden><b class="lg-who">${esc(name)}</b><span class="lg-tx" id="lgTx" aria-live="polite"></span></div>
     <header class="lg-rtop">
       <a class="lg-round press" href="#/lounge/home" aria-label="${fromMain ? 'Everyone in the Lounge' : 'Back'}">${icon('back', 20)}</a>
-      <div class="lg-chip">${avatarTile(ch, 34, { radius: 17 })}<span><b>${esc(name)}</b><small id="lgMood">Calm</small></span></div>
+      <div class="lg-chip">${ch.lounge?.model && ch.lounge.model !== 'own' ? `<img class="lg-chip-face" src="lounge/models/${esc(ch.lounge.model)}-face.webp" alt="" width="34" height="34">` : avatarTile(ch, 34, { radius: 17 })}<span><b>${esc(name)}</b><small id="lgMood">Calm</small></span></div>
       <button type="button" class="lg-round press" id="lgMore" aria-haspopup="menu" aria-label="More">${icon('more', 22)}</button>
     </header>
     <div class="lg-dock" id="lgDock">

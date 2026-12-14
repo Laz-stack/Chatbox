@@ -69,7 +69,7 @@ export function editorView(id) {
         </div>
       </div></details>
       <details class="ed-d" id="dBp"><summary><span class="ed-k">Blueprint</span><span class="ed-v">Write it for me</span></summary><div class="ed-b">${blueprintHTML(d)}</div></details>
-      <details class="ed-d" id="dFirst"><summary><span class="ed-k">First message</span><span class="ed-v" id="sFirst"></span></summary><div class="ed-b">
+      <details class="ed-d" id="dFirst"><summary><span class="ed-k">Opening</span><span class="ed-v" id="sFirst"></span></summary><div class="ed-b">
         ${area('fFirst', 'First message', d.firstMessage, { rows: 3, ph: 'How they open the chat. *Actions* go in asterisks.' })}
         ${d.greetings?.length ? `<p class="fhint">Plus ${d.greetings.length} more opening${d.greetings.length === 1 ? '' : 's'} from the imported card. In a new chat, swipe the first message to pick one.</p>` : ''}
       </div></details>

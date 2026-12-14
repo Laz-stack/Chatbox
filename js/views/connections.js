@@ -227,10 +227,10 @@ export function connectionEditView(id) {
       <div id="urlSlot">${showUrl() ? urlField() : ''}</div>
       <div>
         ${field('cKey', 'API key', d.apiKey, { type: 'password', ph: p().keyHint, attrs: 'autocomplete="off" spellcheck="false"', right: d.provider === 'custom' ? '<span class="small">Optional</span>' : '', after: `<button type="button" class="ibtn ghost press" id="eyeBtn" aria-label="Show key">${icon('eye', 20)}</button>` })}
-        <p class="fhint key-note">${icon('shield', 15)}<span>Stays in this browser and goes only to ${esc(p().label)}. Backups leave it out unless you choose otherwise.</span></p>
+        <p class="fhint key-note"${d.provider === 'demo' ? ' hidden' : ''}>${icon('shield', 15)}<span>Stays in this browser and goes only to ${esc(p().label)}. Backups leave it out unless you choose otherwise.</span></p>
       </div>
       ${field('cModel', 'Model', d.model, { ph: p().modelHint, attrs: 'autocomplete="off" spellcheck="false"' })}
-      <button type="button" class="btn-primary press" id="saveBtn"><span>Save and test</span>${arrow(30)}</button>
+      <button type="button" class="btn-primary press" id="saveBtn"${d.provider === 'demo' ? ' disabled' : ''}><span>Save and test</span>${arrow(30)}</button>
       <div class="status-line" id="status" role="status"></div>
       ${!isNew && d.provider !== 'demo' ? `<a class="btn-text press cp-dup" href="#/connection/new~${d.id}">${icon('copy', 16)}Duplicate this connection</a>` : ''}
       <details class="adv"${d.prompt?.trim() || d.replaceGlobal || d.useProxy ? ' open' : ''}><summary>More options ${icon('chev', 18)}</summary><div class="inner">
@@ -247,7 +247,7 @@ export function connectionEditView(id) {
           ${field('cPin', 'Input $ / 1M tokens', d.priceIn ?? '', { type: 'number', ph: 'e.g. 3', attrs: 'min="0" step="0.01" inputmode="decimal"' })}
           ${field('cPout', 'Output $ / 1M tokens', d.priceOut ?? '', { type: 'number', ph: 'e.g. 15', attrs: 'min="0" step="0.01" inputmode="decimal"' })}
         </div>
-        <p class="fhint" style="margin:-4px 2px 0">Prices from your provider's pricing page. Fares uses them to turn tokens into dollars.</p></div>
+        <p class="fhint" style="margin:-4px 2px 0">Leave empty and Fares uses OpenRouter’s listed price for this model. Fill in to use your provider’s own prices.</p></div>
         <p class="fhint" id="orCost" style="margin:-4px 2px 0"${d.provider === 'openrouter' ? '' : ' hidden'}>No prices needed: Fares uses what OpenRouter bills for each request.</p>
         <p class="fhint" style="margin:-4px 2px 0">Context size is how many tokens this model can read. Long chats get summarized when they pass about half of it.</p>
         <div class="ft"><p class="tx-lbl" style="margin:6px 2px 8px">Fine-tuning <span>how the model picks its words</span></p>
@@ -286,6 +286,8 @@ export function connectionEditView(id) {
       $('#cModel').placeholder = p().modelHint;
       $('#cKey').placeholder = p().keyHint;
       root.querySelector('.key-note span').textContent = `Stays in this browser and goes only to ${p().label}. Backups leave it out unless you choose otherwise.`;
+      root.querySelector('.key-note').hidden = d.provider === 'demo';
+      $('#saveBtn').disabled = d.provider === 'demo';
       $('#urlSlot').innerHTML = showUrl() ? urlField() : '';
       const u2 = $('#urlSlot2');
       if (u2) u2.innerHTML = showUrl() ? '' : urlField();

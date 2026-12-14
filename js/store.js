@@ -5,6 +5,7 @@ import { uid, setImageResolver } from './util.js';
 import { bondsAt } from './chronicle.js';
 import { tiesAt } from './ties.js';
 import { cleanState, cleanCharacter, cleanInterchange, cleanPersona } from './safe.js';
+import { priceOf } from './prices.js';
 
 // A character's line colour. Never red (action) or yellow (selected): those mean something else in the app.
 export const LINE_COLORS = ['#2EAA67', '#FB4DAA', '#FE6500', '#B8ACFE', '#065BFE', '#12A5A5', '#5BC2F2', '#8A5530', '#ECECEC'];
@@ -492,13 +493,15 @@ export async function recordPicture(conn, model, cost, lineId, price = null) {
   await saveFares();
 }
 
-// Dollars for a token count on a connection, or null when that connection has no prices set.
-export function fareCost(connId, inTok, outTok) {
+// Dollars for a token count on a connection: prices typed on the connection first, otherwise
+// what OpenRouter lists for the model by name. Null when neither knows the model.
+export function fareCost(connId, inTok, outTok, model) {
   if (!inTok && !outTok) return 0;
   const c = connection(connId);
   if (c?.provider === 'demo') return 0;
-  if (!c || c.priceIn == null || c.priceOut == null || c.priceIn === '' || c.priceOut === '') return null;
-  return (inTok * +c.priceIn + outTok * +c.priceOut) / 1e6;
+  if (c && c.priceIn != null && c.priceOut != null && c.priceIn !== '' && c.priceOut !== '') return (inTok * +c.priceIn + outTok * +c.priceOut) / 1e6;
+  const p = priceOf(model || c?.model);
+  return p ? (inTok * p.in + outTok * p.out) / 1e6 : null;
 }
 // What a record cost: reported dollars plus unreported tokens at typed prices.
 // { cost, est } where est is true when part of it is priced from typed prices; cost null when
@@ -506,7 +509,7 @@ export function fareCost(connId, inTok, outTok) {
 export function costOf(o, connId) {
   if (!o) return { cost: 0, est: false, unpriced: false };
   const r = costShape({ ...o });
-  const rest = fareCost(connId, r.uin, r.uout);
+  const rest = fareCost(connId, r.uin, r.uout, o.model);
   const unpriced = rest == null;
   return { cost: unpriced ? (r.costN ? r.cost : null) : r.cost + rest, est: !!(r.uin || r.uout) && !unpriced && connection(connId)?.provider !== 'demo', unpriced: unpriced && !!(r.uin || r.uout), reported: r.costN };
 }

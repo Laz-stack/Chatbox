@@ -240,7 +240,7 @@ export function settingsView() {
     <p class="vh" id="dCount" role="status"></p>
     <div id="dFind" class="d-find" hidden></div>
     <div id="dBody">
-    <a class="rider q press" href="#/persona" style="margin-top:16px">${avatarTile(S.persona, 62, { radius: 18, rot: -3 })}<span class="nm">${esc(S.persona.name || 'You')}</span>${bullet(arrow(20, '#ECECEC'), '#0A0A0A', '#ECECEC', 44)}</a>
+    <a class="rider q press" href="#/persona" style="margin-top:16px">${avatarTile(S.persona, 62, { radius: 18, rot: -3 })}<span class="nm">${esc(S.persona.name || 'You')}<small>Your personas</small></span>${bullet(arrow(20, '#ECECEC'), '#0A0A0A', '#ECECEC', 44)}</a>
     <h2 class="sec">AI</h2>
     ${group(
       row({ href: '#/connections', ic: 'link', bc: 'var(--plate2)', fc: 'var(--cream)', title: 'Connections', sub: conn ? esc(conn.name) : 'None yet' }),
@@ -356,8 +356,8 @@ export function personasView() {
     return `<a class="rider prow press" href="#/persona/${p.id}">${avatarTile(p, 56, { radius: 16, rot: -3 })}<span class="nm">${esc(p.name || 'You')}<small>${esc(sub)}</small></span>${def ? '<span class="def-chip">Default</span>' : ''}${icon('chev', 20)}</a>`;
   };
   const html = `<div class="screen no-tab">
-    ${topbar({ back: '#/settings', right: `<a class="ibtn yellow press" href="#/persona/new" aria-label="New persona">${icon('plus')}</a>` })}
-    ${title2('Riders', 'Your personas')}
+    ${topbar({ back: '#/settings' })}
+    ${title2('Personas', 'Who you are in your chats')}
     <p class="lore-intro">Each chat uses your default persona unless you pick another from the chat's menu.</p>
     <div class="plist">${S.personas.map(card).join('')}</div>
     <a class="dashed press" href="#/persona/new" style="margin-top:12px">${icon('plus', 20)}New persona</a>
