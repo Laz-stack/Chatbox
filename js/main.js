@@ -67,6 +67,7 @@ const routes = [
   [/^#\/backup$/, () => backupView()],
   [/^#\/scenes$/, () => scenesView()],
   [/^#\/datacat$/, async () => (await view('datacat')).datacatView()],
+  [/^#\/datacat\/steps$/, async () => (await view('datacat')).datacatStepsView()],
   [/^#\/shared$/, async () => (await view('datacat')).sharedView()], // Android Share › Chatbox (see sw.js)
   [/^#\/take\?/, async () => (await view('datacat')).takeView()], // a card from the Android app's card browser (LocalCard.java)
   [/^#\/help\/([a-z]+)$/, async (id) => (await import('./help.js')).helpView(id)],
